@@ -18,6 +18,20 @@
 		latest: ''
 	};
 
+	// Get blog URL from integrations config
+	let blogUrl = 'app.hbcg.vn:9999/blogs';
+	const loadIntegrationsConfig = () => {
+		const saved = localStorage.getItem('integrations_config');
+		if (saved) {
+			try {
+				const parsed = JSON.parse(saved);
+				blogUrl = parsed.blog_url || 'app.hbcg.vn:9999/blogs';
+			} catch (e) {
+				console.error('Failed to parse integrations config', e);
+			}
+		}
+	};
+
 	const checkForVersionUpdates = async () => {
 		updateAvailable = null;
 		version = await getVersionUpdates(localStorage.token).catch((error) => {
@@ -34,6 +48,8 @@
 	};
 
 	onMount(async () => {
+		loadIntegrationsConfig();
+
 		ollamaVersion = await getOllamaVersion(localStorage.token).catch((error) => {
 			return '';
 		});
@@ -62,7 +78,7 @@
 
 						{#if $config?.features?.enable_version_update_check}
 							<a
-								href="https://github.com/open-webui/open-webui/releases/tag/v{version.latest}"
+								href="http://{blogUrl}"
 								target="_blank"
 							>
 								{updateAvailable === null
@@ -84,16 +100,7 @@
 					</button>
 				</div>
 
-				{#if $config?.features?.enable_version_update_check}
-					<button
-						class=" text-xs px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-850 dark:hover:bg-gray-800 transition rounded-lg font-medium"
-						on:click={() => {
-							checkForVersionUpdates();
-						}}
-					>
-						{$i18n.t('Check for updates')}
-					</button>
-				{/if}
+				<!-- Check for updates button removed as per customization -->
 			</div>
 		</div>
 
@@ -122,26 +129,25 @@
 				<span class=" capitalize">{$config?.license_metadata?.organization_name}</span>
 			</div>
 		{:else}
-			<div class="flex space-x-1">
-				<a href="https://discord.gg/5rJgQTnV4s" target="_blank">
-					<img
-						alt="Discord"
-						src="https://img.shields.io/badge/Discord-Open_WebUI-blue?logo=discord&logoColor=white"
-					/>
-				</a>
-
-				<a href="https://twitter.com/OpenWebUI" target="_blank">
-					<img
-						alt="X (formerly Twitter) Follow"
-						src="https://img.shields.io/twitter/follow/OpenWebUI"
-					/>
-				</a>
-
-				<a href="https://github.com/open-webui/open-webui" target="_blank">
-					<img
-						alt="Github Repo"
-						src="https://img.shields.io/github/stars/open-webui/open-webui?style=social&label=Star us on Github"
-					/>
+			<div class="flex space-x-2">
+				<a
+					href="http://{blogUrl}"
+					target="_blank"
+					class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded-lg transition flex items-center space-x-2"
+				>
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						viewBox="0 0 16 16"
+						fill="currentColor"
+						class="w-4 h-4"
+					>
+						<path
+							fill-rule="evenodd"
+							d="M4.5 2A2.5 2.5 0 0 0 2 4.5v7A2.5 2.5 0 0 0 4.5 14h7a2.5 2.5 0 0 0 2.5-2.5v-7A2.5 2.5 0 0 0 11.5 2h-7Zm2.5 9a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5A.75.75 0 0 1 7 11Zm.75-4.25a.75.75 0 0 0 0 1.5h2.5a.75.75 0 0 0 0-1.5h-2.5ZM7 4.75A.75.75 0 0 1 7.75 4h2.5a.75.75 0 0 1 0 1.5h-2.5A.75.75 0 0 1 7 4.75ZM4 11a1 1 0 1 1 2 0 1 1 0 0 1-2 0Zm1-3a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm-1-3a1 1 0 1 1 2 0 1 1 0 0 1-2 0Z"
+							clip-rule="evenodd"
+						/>
+					</svg>
+					<span>{$i18n.t('Visit Blog')}</span>
 				</a>
 			</div>
 		{/if}

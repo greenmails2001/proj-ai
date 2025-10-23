@@ -50,6 +50,20 @@
 		ciphers: ''
 	};
 
+	// Get blog URL from integrations config
+	const getBlogUrl = () => {
+		const saved = localStorage.getItem('integrations_config');
+		if (saved) {
+			try {
+				const parsed = JSON.parse(saved);
+				return parsed.blog_url || 'app.hbcg.vn:9999/blogs';
+			} catch (e) {
+				console.error('Failed to parse integrations config', e);
+			}
+		}
+		return 'app.hbcg.vn:9999/blogs';
+	};
+
 	const checkForVersionUpdates = async () => {
 		updateAvailable = null;
 		version = await getVersionUpdates(localStorage.token).catch((error) => {
@@ -185,55 +199,32 @@
 									{$i18n.t('Help')}
 								</div>
 								<div class=" text-xs text-gray-500">
-									{$i18n.t('Discover how to use Open WebUI and seek support from the community.')}
+									{$i18n.t('Visit our blog for updates and community support.')}
 								</div>
 							</div>
 
 							<a
-								class="flex-shrink-0 text-xs font-medium underline"
-								href="https://docs.openwebui.com/"
+								class="flex-shrink-0 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium rounded-lg transition"
+								href="http://{getBlogUrl()}"
 								target="_blank"
 							>
-								{$i18n.t('Documentation')}
+								{$i18n.t('Visit Blog')}
 							</a>
 						</div>
 
-						<div class="mt-1">
-							<div class="flex space-x-1">
-								<a href="https://discord.gg/5rJgQTnV4s" target="_blank">
-									<img
-										alt="Discord"
-										src="https://img.shields.io/badge/Discord-Open_WebUI-blue?logo=discord&logoColor=white"
-									/>
-								</a>
-
-								<a href="https://twitter.com/OpenWebUI" target="_blank">
-									<img
-										alt="X (formerly Twitter) Follow"
-										src="https://img.shields.io/twitter/follow/OpenWebUI"
-									/>
-								</a>
-
-								<a href="https://github.com/open-webui/open-webui" target="_blank">
-									<img
-										alt="Github Repo"
-										src="https://img.shields.io/github/stars/open-webui/open-webui?style=social&label=Star us on Github"
-									/>
-								</a>
-							</div>
-						</div>
+						<!-- Social links hidden as per customization -->
 					</div>
 
 					<div class="mb-2.5">
 						<div class="flex w-full justify-between items-center">
 							<div class="text-xs pr-2">
 								<div class="">
-									{$i18n.t('License')}
+									{$i18n.t('Information')}
 								</div>
 
 								{#if $config?.license_metadata}
 									<a
-										href="https://docs.openwebui.com/enterprise"
+										href="http://{getBlogUrl()}"
 										target="_blank"
 										class="text-gray-500 mt-0.5"
 									>
@@ -258,12 +249,12 @@
 								{:else}
 									<a
 										class=" text-xs hover:underline"
-										href="https://docs.openwebui.com/enterprise"
+										href="http://{getBlogUrl()}"
 										target="_blank"
 									>
 										<span class="text-gray-500">
 											{$i18n.t(
-												'Upgrade to a licensed plan for enhanced capabilities, including custom theming and branding, and dedicated support.'
+												'Visit our blog for updates, news, and community support.'
 											)}
 										</span>
 									</a>

@@ -1,0 +1,15 @@
+# ========================================
+# HbcAI Custom .gitignore additions
+# Thêm nội dung này vào .gitignore chính
+# ========================================
+
+# Custom components - managed in separate repo
+src/lib/components/custom/
+src/lib/utils/custom/
+
+# Backup files from customization
+*.original
+*.backup
+
+# Custom configurations
+custom-config.json

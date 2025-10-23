@@ -1,0 +1,39 @@
+# ==== Base: Python 3.11 trên Debian 12 (bookworm) ====
+#file nay chi ap dung khi docker image có dulieu trong/app/node_module, và host có 
+# /u01/apps/n9/sources/webui-source/node_modules, node_modules để code với cursoride
+FROM python:3.11-slim-bookworm
+
+#20251015
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1 \
+    PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+
+# Cài Node 20.x + sqlite3 + git + tool chẩn đoán
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl gnupg sqlite3 libsqlite3-dev git \
+    iproute2 net-tools ca-certificates build-essential && \
+    curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
+    apt-get install -y --no-install-recommends nodejs ffmpeg && \
+    node -v && npm -v && sqlite3 --version && \
+    rm -rf /var/lib/apt/lists/*
+#20251012, them  dòng: build-essential
+#20251015 --no-install-recommends
+
+WORKDIR /app
+
+# — Frontend deps trước để cache nhanh —
+COPY package*.json ./
+
+
+#20251015
+# --- Python deps (cache tốt)
+COPY backend/requirements.txt backend/requirements.txt
+
+## Copy toàn bộ source sau để layer code có thể rebuild nhanh
+COPY . .
+
+# Entrypoint
+COPY scripts/dev-entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 9090 5173
+ENTRYPOINT ["/entrypoint.sh"]

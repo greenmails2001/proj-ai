@@ -617,7 +617,9 @@
 		if (backendConfig) {
 			// Save Backend Status to Store
 			await config.set(backendConfig);
-			await WEBUI_NAME.set(backendConfig.name);
+			// Remove " (Open WebUI)" suffix if present
+			const cleanName = backendConfig.name?.replace(/\s*\(Open WebUI\)\s*$/i, '') || backendConfig.name;
+			await WEBUI_NAME.set(cleanName);
 
 			if ($config) {
 				await setupSocket($config.features?.enable_websocket ?? true);

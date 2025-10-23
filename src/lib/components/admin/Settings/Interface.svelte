@@ -47,6 +47,10 @@
 	let promptSuggestions = [];
 	let banners: Banner[] = [];
 
+	// Custom logo state
+	let customLogoPreview = '';
+	let customLogoFilename = '';
+
 	const updateInterfaceHandler = async () => {
 		taskConfig = await updateTaskConfig(localStorage.token, taskConfig);
 
@@ -98,6 +102,14 @@
 
 	onMount(async () => {
 		await init();
+
+		// Load custom logo if exists
+		const savedLogo = localStorage.getItem('custom_logo');
+		const savedFilename = localStorage.getItem('custom_logo_filename');
+		if (savedLogo) {
+			customLogoPreview = savedLogo;
+			customLogoFilename = savedFilename || 'custom-logo';
+		}
 	});
 </script>
 
@@ -387,6 +399,130 @@
 				<div class=" mb-2.5 text-base font-medium">{$i18n.t('UI')}</div>
 
 				<hr class=" border-gray-100 dark:border-gray-850 my-2" />
+
+				<div class="mb-3">
+					<div class=" mb-2 text-xs font-medium">{$i18n.t('Custom Logo / Favicon')}</div>
+
+					<!-- Preview and filename display -->
+					{#if customLogoPreview}
+						<div class="mb-3 flex items-center gap-3 p-3 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+							<img
+								src={customLogoPreview}
+								alt="Logo preview"
+								class="w-12 h-12 object-contain rounded"
+							/>
+							<div class="flex-1">
+								<div class="text-sm font-medium">{customLogoFilename}</div>
+								<div class="text-xs text-gray-500">Custom logo active</div>
+							</div>
+						</div>
+					{/if}
+
+					<div class="flex items-center gap-3">
+						<input
+							id="logo-upload-input"
+							type="file"
+							accept="image/png,image/svg+xml,image/x-icon,image/jpeg"
+							hidden
+							on:change={async (e) => {
+								const files = e.target.files;
+								if (!files || files.length === 0) {
+									return;
+								}
+
+								const file = files[0];
+								const reader = new FileReader();
+
+								reader.onload = async (event) => {
+									try {
+										const base64 = event.target.result;
+										localStorage.setItem('custom_logo', base64);
+										localStorage.setItem('custom_logo_filename', file.name);
+
+										// Update preview
+										customLogoPreview = base64;
+										customLogoFilename = file.name;
+
+										// Trigger logo update event for sidebar
+										window.dispatchEvent(new CustomEvent('logo-updated', {
+											detail: { logo: base64 }
+										}));
+
+										toast.success($i18n.t('Logo uploaded successfully. Refresh to see all changes.'));
+									} catch (error) {
+										toast.error($i18n.t('Failed to upload logo'));
+										console.error(error);
+									}
+								};
+
+								reader.readAsDataURL(file);
+								e.target.value = '';
+							}}
+						/>
+
+						<button
+							class="flex text-xs items-center space-x-1 px-3 py-2 rounded-lg bg-gray-50 hover:bg-gray-100 dark:bg-gray-800 dark:hover:bg-gray-700 transition"
+							type="button"
+							on:click={() => {
+								const input = document.getElementById('logo-upload-input');
+								if (input) {
+									input.click();
+								}
+							}}
+						>
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								viewBox="0 0 16 16"
+								fill="currentColor"
+								class="w-3.5 h-3.5"
+							>
+								<path
+									fill-rule="evenodd"
+									d="M4 2a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 4 14h8a1.5 1.5 0 0 0 1.5-1.5V6.621a1.5 1.5 0 0 0-.44-1.06L9.94 2.439A1.5 1.5 0 0 0 8.878 2H4Zm4 9.5a.75.75 0 0 1-.75-.75V8.06l-.72.72a.75.75 0 0 1-1.06-1.06l2-2a.75.75 0 0 1 1.06 0l2 2a.75.75 0 1 1-1.06 1.06l-.72-.72v2.69a.75.75 0 0 1-.75.75Z"
+									clip-rule="evenodd"
+								/>
+							</svg>
+							<span>{$i18n.t('Upload Logo')}</span>
+						</button>
+
+						{#if customLogoPreview}
+							<button
+								class="flex text-xs items-center space-x-1 px-3 py-2 rounded-lg bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 text-red-600 dark:text-red-400 transition"
+								type="button"
+								on:click={() => {
+									localStorage.removeItem('custom_logo');
+									localStorage.removeItem('custom_logo_filename');
+									customLogoPreview = '';
+									customLogoFilename = '';
+
+									// Trigger logo removal event
+									window.dispatchEvent(new CustomEvent('logo-updated', {
+										detail: { logo: null }
+									}));
+
+									toast.success($i18n.t('Logo removed. Refresh to see all changes.'));
+								}}
+							>
+								<svg
+									xmlns="http://www.w3.org/2000/svg"
+									viewBox="0 0 16 16"
+									fill="currentColor"
+									class="w-3.5 h-3.5"
+								>
+									<path
+										fill-rule="evenodd"
+										d="M5 3.25V4H2.75a.75.75 0 0 0 0 1.5h.3l.815 8.15A1.5 1.5 0 0 0 5.357 15h5.285a1.5 1.5 0 0 0 1.493-1.35l.815-8.15h.3a.75.75 0 0 0 0-1.5H11v-.75A2.25 2.25 0 0 0 8.75 1h-1.5A2.25 2.25 0 0 0 5 3.25Zm2.25-.75a.75.75 0 0 0-.75.75V4h3v-.75a.75.75 0 0 0-.75-.75h-1.5ZM6.05 6a.75.75 0 0 1 .787.713l.275 5.5a.75.75 0 0 1-1.498.075l-.275-5.5A.75.75 0 0 1 6.05 6Zm3.9 0a.75.75 0 0 1 .712.787l-.275 5.5a.75.75 0 0 1-1.498-.075l.275-5.5a.75.75 0 0 1 .786-.711Z"
+										clip-rule="evenodd"
+									/>
+								</svg>
+								<span>{$i18n.t('Remove Logo')}</span>
+							</button>
+						{/if}
+					</div>
+					<div class="mt-1.5 text-xs text-gray-400 dark:text-gray-500">
+						{$i18n.t('Upload a custom logo/favicon (PNG, SVG, ICO, or JPG). Changes apply after refresh.')}
+					</div>
+				</div>
 
 				<div class="mb-2.5">
 					<div class="flex w-full justify-between">

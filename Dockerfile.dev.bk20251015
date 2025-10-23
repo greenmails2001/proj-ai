@@ -1,0 +1,41 @@
+# ==== Base: Python 3.11 trên Debian 12 (bookworm) ====
+FROM python:3.11-slim-bookworm
+
+# Cài Node 20.x + sqlite3 + git + tool chẩn đoán
+RUN apt-get update && apt-get install -y curl gnupg sqlite3 libsqlite3-dev git \
+    iproute2 net-tools ca-certificates build-essential && \
+    curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
+    apt-get install -y nodejs && \
+    node -v && npm -v && sqlite3 --version && \
+    rm -rf /var/lib/apt/lists/*
+#20251012, them  dòng: build-essential
+
+WORKDIR /app
+
+# — Frontend deps trước để cache nhanh —
+COPY package*.json ./
+# y-protocols để fix lỗi "Could not resolve y-protocols/awareness"
+#RUN npm install --legacy-peer-deps y-protocols && \
+#    npm ci || npm install --legacy-peer-deps
+
+#20251012:
+RUN npm install --legacy-peer-deps y-protocols && \
+    npm install --legacy-peer-deps
+
+# Copy toàn bộ source sau để layer code có thể rebuild nhanh
+COPY . .
+
+# BUILD FRONTEND - Tạo /app/build/
+#npm run build
+
+# — Backend venv + deps —
+RUN python3 -m venv /opt/venv && \
+    /opt/venv/bin/pip install --upgrade pip setuptools wheel && \
+    /opt/venv/bin/pip install -r backend/requirements.txt
+
+# Entrypoint
+COPY scripts/dev-entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 8080 5173
+ENTRYPOINT ["/entrypoint.sh"]

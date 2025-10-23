@@ -141,27 +141,106 @@
 			let ollamaConfig = {};
 			let openaiConfig = {};
 
-			await Promise.all([
-				(async () => {
-					ollamaConfig = await getOllamaConfig(localStorage.token);
-				})(),
-				(async () => {
-					openaiConfig = await getOpenAIConfig(localStorage.token);
-				})(),
-				(async () => {
-					connectionsConfig = await getConnectionsConfig(localStorage.token);
-				})()
-			]);
+			try {
+				await Promise.all([
+					(async () => {
+						try {
+							ollamaConfig = await getOllamaConfig(localStorage.token);
+							if (!ollamaConfig) {
+								console.warn('⚠️ Ollama config returned null, using defaults');
+								ollamaConfig = {
+									ENABLE_OLLAMA_API: false,
+									OLLAMA_BASE_URLS: [''],
+									OLLAMA_API_CONFIGS: {}
+								};
+							}
+						} catch (error) {
+							console.error('❌ Failed to load Ollama config:', error);
+							ollamaConfig = {
+								ENABLE_OLLAMA_API: false,
+								OLLAMA_BASE_URLS: [''],
+								OLLAMA_API_CONFIGS: {}
+							};
+						}
+					})(),
+					(async () => {
+						try {
+							openaiConfig = await getOpenAIConfig(localStorage.token);
+							if (!openaiConfig) {
+								console.warn('⚠️ OpenAI config returned null, using defaults');
+								openaiConfig = {
+									ENABLE_OPENAI_API: false,
+									OPENAI_API_BASE_URLS: [''],
+									OPENAI_API_KEYS: [''],
+									OPENAI_API_CONFIGS: {}
+								};
+							}
+						} catch (error) {
+							console.error('❌ Failed to load OpenAI config:', error);
+							openaiConfig = {
+								ENABLE_OPENAI_API: false,
+								OPENAI_API_BASE_URLS: [''],
+								OPENAI_API_KEYS: [''],
+								OPENAI_API_CONFIGS: {}
+							};
+						}
+					})(),
+					(async () => {
+						try {
+							connectionsConfig = await getConnectionsConfig(localStorage.token);
+							// If API returns null or fails, use default config
+							if (!connectionsConfig) {
+								console.warn('⚠️ Connections config returned null, using defaults');
+								connectionsConfig = {
+									ENABLE_DIRECT_CONNECTIONS: false,
+									ENABLE_BASE_MODELS_CACHE: false
+								};
+							}
+						} catch (error) {
+							console.error('❌ Failed to load connections config:', error);
+							// Use default config on error
+							connectionsConfig = {
+								ENABLE_DIRECT_CONNECTIONS: false,
+								ENABLE_BASE_MODELS_CACHE: false
+							};
+						}
+					})()
+				]);
+			} catch (error) {
+				console.error('❌ Critical error loading connection settings:', error);
+				// Ensure all configs have default values
+				if (!ollamaConfig || typeof ollamaConfig !== 'object') {
+					ollamaConfig = {
+						ENABLE_OLLAMA_API: false,
+						OLLAMA_BASE_URLS: [''],
+						OLLAMA_API_CONFIGS: {}
+					};
+				}
+				if (!openaiConfig || typeof openaiConfig !== 'object') {
+					openaiConfig = {
+						ENABLE_OPENAI_API: false,
+						OPENAI_API_BASE_URLS: [''],
+						OPENAI_API_KEYS: [''],
+						OPENAI_API_CONFIGS: {}
+					};
+				}
+				if (!connectionsConfig || typeof connectionsConfig !== 'object') {
+					connectionsConfig = {
+						ENABLE_DIRECT_CONNECTIONS: false,
+						ENABLE_BASE_MODELS_CACHE: false
+					};
+				}
+			}
 
-			ENABLE_OPENAI_API = openaiConfig.ENABLE_OPENAI_API;
-			ENABLE_OLLAMA_API = ollamaConfig.ENABLE_OLLAMA_API;
+			ENABLE_OPENAI_API = openaiConfig.ENABLE_OPENAI_API ?? false;
+			ENABLE_OLLAMA_API = ollamaConfig.ENABLE_OLLAMA_API ?? false;
 
-			OPENAI_API_BASE_URLS = openaiConfig.OPENAI_API_BASE_URLS;
-			OPENAI_API_KEYS = openaiConfig.OPENAI_API_KEYS;
-			OPENAI_API_CONFIGS = openaiConfig.OPENAI_API_CONFIGS;
+			OPENAI_API_BASE_URLS = openaiConfig.OPENAI_API_BASE_URLS || [''];
+			OPENAI_API_KEYS = openaiConfig.OPENAI_API_KEYS || [''];
+			OPENAI_API_CONFIGS = openaiConfig.OPENAI_API_CONFIGS || {};
 
-			OLLAMA_BASE_URLS = ollamaConfig.OLLAMA_BASE_URLS;
-			OLLAMA_API_CONFIGS = ollamaConfig.OLLAMA_API_CONFIGS;
+			OLLAMA_BASE_URLS = ollamaConfig.OLLAMA_BASE_URLS || [''];
+			OLLAMA_API_CONFIGS = ollamaConfig.OLLAMA_API_CONFIGS || {};
 
 			if (ENABLE_OPENAI_API) {
 				// get url and idx

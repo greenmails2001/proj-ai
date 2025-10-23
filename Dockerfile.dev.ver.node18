@@ -1,0 +1,36 @@
+# ==========================
+# 🟢 Open WebUI DEV - Node 18 + BE+FE
+# ==========================
+FROM node:18-bullseye
+
+# Cài Python (backend)
+# comment lại, da chay roi, k chay lại. 
+#chi chay khi can build moi tạo docker image
+# RUN apt-get update && apt-get install -y python3 python3-pip python3-venv && \
+#     rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy package info (frontend)
+COPY package*.json ./
+
+# Cài deps frontend
+# comment lại, da chay roi, k chay lại. 
+# chi chay khi can build moi tạo docker image
+# RUN npm ci || npm install --legacy-peer-deps
+
+# Copy toàn bộ source
+COPY . .
+
+# Tạo venv cho backend
+RUN python3 -m venv /opt/venv && \
+    /opt/venv/bin/pip install --upgrade pip setuptools wheel && \
+    /opt/venv/bin/pip install -r backend/requirements.txt
+
+# Copy entrypoint script
+COPY scripts/dev-entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 8080 5173
+
+ENTRYPOINT ["/entrypoint.sh"]

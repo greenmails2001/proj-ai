@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "===▶ Start Open WebUI DEV (FE + BE) ==="
+echo "Backend : 8080"
+echo "Frontend: 5173"
+
+# kích hoạt venv
+. /opt/venv/bin/activate
+
+# log version cho chắc
+python -V
+node -v
+pnpm -v
+
+# chạy BE (uvicorn autoreload, giống hướng dẫn webui)
+# chạy ở background, để log ra stdout
+#uvicorn open_webui.main:app \
+#  --host 0.0.0.0 --port 8080 \
+#  --reload --log-level info &
+
+export PYTHONPATH=/app/backend
+uvicorn --app-dir /app/backend open_webui.main:app --host 0.0.0.0 --port 8080 --reload --log-level info &
+
+BE_PID=$!
+
+# chạy FE exactly như script của webui (pyodide + vite)
+# chú ý --host để lắng nghe 0.0.0.0 (dev)
+pnpm run pyodide:fetch || true
+pnpm vite dev --host 0.0.0.0 --port 5173 &
+FE_PID=$!
+
+# trap để kill gọn
+trap "kill $BE_PID $FE_PID 2>/dev/null || true" SIGINT SIGTERM EXIT
+
+wait -n

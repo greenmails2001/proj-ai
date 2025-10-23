@@ -89,13 +89,30 @@
 						}
 					}
 				});
+
+				// Apply custom logo/favicon if set
+				const customLogo = localStorage.getItem('custom_logo');
+				if (customLogo) {
+					// Update all favicon links
+					const faviconLinks = document.querySelectorAll('link[rel*="icon"]');
+					faviconLinks.forEach(link => {
+						link.href = customLogo;
+					});
+				}
+
 				const isDarkMode = document.documentElement.classList.contains('dark');
 
 				const logo = document.createElement('img');
 				logo.id = 'logo';
 				logo.style =
 					'position: absolute; width: auto; height: 6rem; top: 44%; left: 50%; transform: translateX(-50%); display:block;';
-				logo.src = isDarkMode ? '/static/splash-dark.png' : '/static/splash.png';
+
+				// Use custom logo for splash screen if available
+				if (customLogo) {
+					logo.src = customLogo;
+				} else {
+					logo.src = isDarkMode ? '/static/splash-dark.png' : '/static/splash.png';
+				}
 
 				document.addEventListener('DOMContentLoaded', function () {
 					const splash = document.getElementById('splash-screen');

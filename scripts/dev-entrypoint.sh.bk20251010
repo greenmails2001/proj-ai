@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="/opt/venv/bin:$PATH"
+
+echo "===> Start dev (BE + FE)"
+echo "Backend : 8080 (external 7000)"
+echo "Frontend: 5173 (external 5174)"
+
+# Đảm bảo backend import OK (tránh thiếu module kiểu 'typer')
+python - <<'PY' || true
+import importlib
+importlib.import_module("open_webui")
+print("import open_webui OK")
+PY
+
+# Chạy BE (reload theo backend)
+uvicorn open_webui.main:app --host 0.0.0.0 --port 8080 --reload --reload-dir /app/backend &
+BE_PID=$!
+
+# Chạy FE (Vite dev + pyodide fetch)
+npm run pyodide:fetch || true
+# VITE: để HMR/host lắng trên 0.0.0.0; API gọi sang cổng 7000 bên ngoài
+VITE_API_BASE_URL=${VITE_API_BASE_URL:-""} \
+vite dev --host 0.0.0.0 --port 5173 &
+FE_PID=$!
+
+trap "kill $BE_PID $FE_PID 2>/dev/null || true" EXIT
+wait -n $BE_PID $FE_PID

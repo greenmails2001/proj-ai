@@ -31,6 +31,9 @@
 
 	const i18n = getContext('i18n');
 
+	// Custom logo state
+	let customLogo = '';
+
 	import {
 		getChatList,
 		getAllTags,
@@ -354,6 +357,15 @@
 		showPinnedChat = localStorage?.showPinnedChat ? localStorage.showPinnedChat === 'true' : true;
 		await showSidebar.set(!$mobile ? localStorage.sidebar === 'true' : false);
 
+		// Load custom logo
+		customLogo = localStorage.getItem('custom_logo') || '';
+
+		// Listen for logo updates
+		const handleLogoUpdate = (event) => {
+			customLogo = event.detail.logo || '';
+		};
+		window.addEventListener('logo-updated', handleLogoUpdate);
+
 		unsubscribers = [
 			mobile.subscribe((value) => {
 				if ($showSidebar && value) {
@@ -558,7 +570,7 @@
 						<div class=" self-center flex items-center justify-center size-9">
 							<img
 								crossorigin="anonymous"
-								src="{WEBUI_BASE_URL}/static/favicon.png"
+								src="{customLogo || `${WEBUI_BASE_URL}/static/favicon.png`}"
 								class="sidebar-new-chat-icon size-6 rounded-full group-hover:hidden"
 								alt=""
 							/>
@@ -736,7 +748,7 @@
 				>
 					<img
 						crossorigin="anonymous"
-						src="{WEBUI_BASE_URL}/static/favicon.png"
+						src="{customLogo || `${WEBUI_BASE_URL}/static/favicon.png`}"
 						class="sidebar-new-chat-icon size-6 rounded-full"
 						alt=""
 					/>
