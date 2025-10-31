@@ -45,6 +45,8 @@ class EnhancedMemoryHandler:
         """Initialize Redis connection if available."""
         try:
             redis_url = REDIS_URL if REDIS_URL else None
+            print(f"[MEMORY_ENHANCED] Initializing with REDIS_URL: '{redis_url}'", flush=True)
+            logger.info(f"Enhanced memory mode initializing: REDIS_URL='{redis_url}'")
             if redis_url:
                 self.redis_client = get_redis_connection(
                     redis_url=redis_url,
@@ -53,10 +55,13 @@ class EnhancedMemoryHandler:
                     async_mode=True,
                     decode_responses=True
                 )
-                logger.info("Enhanced memory mode: Redis caching enabled")
+                print(f"[MEMORY_ENHANCED] Redis caching ENABLED at: {redis_url}", flush=True)
+                logger.info(f"Enhanced memory mode: Redis caching enabled at {redis_url}")
             else:
+                print("[MEMORY_ENHANCED] Redis URL NOT configured - caching DISABLED", flush=True)
                 logger.warning("Enhanced memory mode: Redis URL not configured, caching disabled")
         except Exception as e:
+            print(f"[MEMORY_ENHANCED] ERROR initializing Redis: {e}", flush=True)
             logger.error(f"Failed to initialize Redis for enhanced memory: {e}")
             self.redis_client = None
 

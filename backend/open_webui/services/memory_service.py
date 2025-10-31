@@ -25,6 +25,9 @@ from open_webui.services.memory_enhanced import enhanced_memory_handler
 
 logger = logging.getLogger(__name__)
 
+# Log Enhanced Memory Handler initialization
+logger.info(f"Memory Service: Enhanced handler loaded, Redis client status: {'enabled' if enhanced_memory_handler.redis_client else 'disabled'}")
+
 
 class MemoryModeService:
     """
