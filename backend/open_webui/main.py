@@ -68,6 +68,7 @@ from open_webui.socket.main import (
     get_active_user_ids,
 )
 from open_webui.routers import (
+    admin,
     audio,
     images,
     ollama,
@@ -1287,6 +1288,7 @@ app.include_router(configs.router, prefix="/api/v1/configs", tags=["configs"])
 
 app.include_router(auths.router, prefix="/api/v1/auths", tags=["auths"])
 app.include_router(users.router, prefix="/api/v1/users", tags=["users"])
+app.include_router(admin.router, prefix="/api/v1/admin", tags=["admin"])
 
 
 app.include_router(channels.router, prefix="/api/v1/channels", tags=["channels"])

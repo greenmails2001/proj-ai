@@ -36,10 +36,10 @@ export default defineConfig({
 		// ✅ 20251020: Thêm dòng này
 		allowedHosts: true,
 		// ✅ Khi truy cập qua domain/proxy, set origin khớp URL public
-		origin: 'http://ai.hbcg.vn:7900',
+		origin: 'http://webai.hbcg.vn:7900',
 		// ✅ Đảm bảo HMR websocket trỏ đúng về domain ngoài
 		hmr: {
-			host: 'ai.hbcg.vn',
+			host: 'webai.hbcg.vn',
 			clientPort: 7900,
 			protocol: 'ws'
 		},
