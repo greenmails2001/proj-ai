@@ -18,26 +18,20 @@
 
 	import {
 		getPage,
-		getPageMeta,
-		getPageChunks,
-		getPageFullContent,
-		invalidatePageCache,
 		updatePage,
 		updatePageContent,
 		getChildPages,
-		type PageWithBranch,
-		type PageMeta,
-		type ContentChunk
+		type PageWithBranch
 	} from '$lib/apis/trilium';
 
-	// Cache service for fast page switching
-	import {
-		pageCacheService,
-		isPageLoading,
-		pageLoadingMessage,
-		pageLoadingProgress,
-		pageCacheStats
-	} from '$lib/services/trilium/PageCacheService';
+	// Cache service (disabled loading splash to avoid re-render loop)
+	// import {
+	// 	pageCacheService,
+	// 	isPageLoading,
+	// 	pageLoadingMessage,
+	// 	pageLoadingProgress,
+	// 	pageCacheStats
+	// } from '$lib/services/trilium/PageCacheService';
 
 	// Tab state service for persisting open tabs to database
 	import {
@@ -50,7 +44,7 @@
 
 	import ChevronLeft from '$lib/components/icons/ChevronLeft.svelte';
 	import Spinner from '$lib/components/common/Spinner.svelte';
-	import LoadingSplash from '$lib/components/trilium/LoadingSplash.svelte';
+	// import LoadingSplash from '$lib/components/trilium/LoadingSplash.svelte';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 	import TriliumPageEditor from '$lib/components/trilium/TriliumPageEditor.svelte';
 	import RevisionsPanel from '$lib/components/trilium/RevisionsPanel.svelte';
@@ -220,11 +214,7 @@
 		isLoadingContent = true; // Prevent handleEditorChange from detecting changes
 		hasUnsavedChanges = false; // Reset unsaved state
 		try {
-			// Show loading splash
-			pageCacheService.setLoading(true, 'Loading page...', 0);
-
-			// Simple loading - use original getPage API (disabled chunking for now)
-			pageCacheService.setLoading(true, 'Fetching page...', 50);
+			// Simple loading - use original getPage API
 			pageData = await getPage(localStorage.token, pageId);
 
 			editorValue = pageData.content?.content_md || '';
@@ -233,19 +223,6 @@
 			titleInput = pageData.title;
 			pageIcon = pageData.icon || '';
 
-			// Update local cache with fresh data
-			pageCacheService.setLoading(true, 'Caching...', 95);
-			await pageCacheService.set({
-				id: pageId,
-				notebookId,
-				sectionId,
-				content: editorValue,
-				title: titleInput,
-				icon: pageIcon,
-				lastModified: pageData?.updated_at || Date.now() / 1000,
-				version: 1
-			});
-
 			// Load child pages for BookView
 			try {
 				childPages = await getChildPages(localStorage.token, pageId);
@@ -253,37 +230,12 @@
 				childPages = [];
 			}
 
-			// Preload adjacent pages in background (sibling pages)
-			if (childPages.length > 0) {
-				const siblingIds = childPages.map(p => p.id).filter(id => id !== pageId);
-				pageCacheService.preloadAdjacent(
-					notebookId,
-					sectionId,
-					siblingIds.slice(0, 3),
-					async (pid) => {
-						const p = await getPage(localStorage.token, pid);
-						return {
-							id: pid,
-							notebookId,
-							sectionId,
-							content: p.content?.content_md || '',
-							title: p.title,
-							icon: p.icon,
-							lastModified: p.updated_at,
-							version: 1
-						};
-					}
-				);
-			}
-
 			// Update tab if exists
 			updateCurrentTab();
 
 			console.log('[Trilium] loadPage() completed successfully');
-			pageCacheService.setLoading(false);
 		} catch (error) {
 			console.error('[Trilium] loadPage() error:', error);
-			pageCacheService.setLoading(false);
 			toast.error(`${error}`);
 			goto(`/trilium/${notebookId}`);
 		} finally {
@@ -401,25 +353,6 @@
 			});
 			lastSavedContent = editorValue;
 			hasUnsavedChanges = false;
-
-			// Invalidate server-side cache (triggers re-chunking if needed)
-			try {
-				await invalidatePageCache(localStorage.token, pageId);
-			} catch {
-				// Ignore if chunking API not available
-			}
-
-			// Update local cache with new content
-			await pageCacheService.set({
-				id: pageId,
-				notebookId,
-				sectionId,
-				content: editorValue,
-				title: pageData.title,
-				icon: pageData.icon,
-				lastModified: Date.now() / 1000,
-				version: 1
-			});
 		} catch (error) {
 			toast.error($i18n.t('Failed to save: {{error}}', { error: `${error}` }));
 		} finally {
@@ -512,14 +445,6 @@
 </svelte:head>
 
 <div class="w-full h-full flex flex-col">
-	<!-- Loading Splash for page transitions -->
-	<LoadingSplash
-		show={$isPageLoading}
-		message={$pageLoadingMessage}
-		progress={$pageLoadingProgress}
-		variant="overlay"
-	/>
-
 	{#if loaded && pageData}
 		<!-- Header -->
 		<div class="flex items-center gap-3 px-4 py-3 border-b border-gray-100 dark:border-gray-800">
@@ -960,15 +885,6 @@
 						• {$i18n.t('Updated')}: {formatDate(pageData.updated_at)}
 					{/if}
 				</span>
-				<!-- Cache status indicator -->
-				{#if $pageCacheStats.memoryCount > 0 || $pageCacheStats.dbCount > 0}
-					<span class="flex items-center gap-1 text-green-500" title="Page cached for fast loading">
-						<svg class="size-3" fill="currentColor" viewBox="0 0 20 20">
-							<path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
-						</svg>
-						Cached ({$pageCacheStats.memoryCount}M / {$pageCacheStats.dbCount}D)
-					</span>
-				{/if}
 				<!-- Tab sync indicator -->
 				{#if $isRestoringTabs}
 					<span class="flex items-center gap-1 text-blue-500" title="Restoring tabs...">
