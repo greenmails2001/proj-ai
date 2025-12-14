@@ -1,23 +1,23 @@
 """
 Oracle 23ai Vector Database Client - Fixed Version
 
-# .env
+# .env (configure these environment variables)
 VECTOR_DB = "oracle23ai"
 
 ## DBCS or oracle 23ai free
 ORACLE_DB_USE_WALLET =  false
-ORACLE_DB_USER = "DEMOUSER"
-ORACLE_DB_PASSWORD = "Welcome123456"
-ORACLE_DB_DSN = "localhost:1521/FREEPDB1"
+ORACLE_DB_USER = "<your-username>"
+ORACLE_DB_PASSWORD = "<your-password>"
+ORACLE_DB_DSN = "<host>:<port>/<service>"
 
-## ADW or ATP
+## ADW or ATP (Oracle Cloud)
 # ORACLE_DB_USE_WALLET =  true
-# ORACLE_DB_USER = "DEMOUSER"
-# ORACLE_DB_PASSWORD = "Welcome123456"
+# ORACLE_DB_USER = "<your-username>"
+# ORACLE_DB_PASSWORD = "<your-password>"
 # ORACLE_DB_DSN = "medium"
-# ORACLE_DB_DSN = "(description=  (retry_count=3)(retry_delay=3)(address=(protocol=tcps)(port=1522)(host=xx.oraclecloud.com))(connect_data=(service_name=yy.adb.oraclecloud.com))(security=(ssl_server_dn_match=no)))"
-# ORACLE_WALLET_DIR = "/home/opc/adb_wallet"
-# ORACLE_WALLET_PASSWORD = "Welcome1"
+# ORACLE_DB_DSN = "(description=  (retry_count=3)(retry_delay=3)(address=(protocol=tcps)(port=1522)(host=<your-host>.oraclecloud.com))(connect_data=(service_name=<your-service>.adb.oraclecloud.com))(security=(ssl_server_dn_match=no)))"
+# ORACLE_WALLET_DIR = "/path/to/wallet"
+# ORACLE_WALLET_PASSWORD = "<your-wallet-password>"
 
 ORACLE_VECTOR_LENGTH = 768
 

@@ -400,7 +400,7 @@ def get_mcp_config(server_type: str) -> Dict[str, Any]:
             "args": ["/app/mcp-servers/ragflow-mcp/server.py"],
             "env": {
                 "RAGFLOW_API_URL": os.getenv("RAGFLOW_API_URL", "http://192.168.1.245:19080"),
-                "RAGFLOW_API_KEY": os.getenv("RAGFLOW_API_KEY", "ragflow-k0ZTg2YTQ0MjRhOTExZjBiZTIwMDI0Mm")
+                "RAGFLOW_API_KEY": os.getenv("RAGFLOW_API_KEY", "")
             }
         }
     elif server_type == "plan":

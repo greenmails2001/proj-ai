@@ -130,7 +130,7 @@ def get_db_session():
 # RAGFlow Configuration
 RAGFLOW_API_URL = os.getenv("RAGFLOW_API_URL", "http://192.168.1.245:19080")  # Internal API URL
 RAGFLOW_PUBLIC_URL = os.getenv("RAGFLOW_PUBLIC_URL", "https://ai.hbcg.vn:19080")  # Public web UI URL
-RAGFLOW_API_KEY = os.getenv("RAGFLOW_API_KEY", "ragflow-k0ZTg2YTQ0MjRhOTExZjBiZTIwMDI0Mm")
+RAGFLOW_API_KEY = os.getenv("RAGFLOW_API_KEY", "")
 
 ############################
 # Pydantic Models

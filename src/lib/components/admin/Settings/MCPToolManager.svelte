@@ -77,8 +77,8 @@
 				command: 'python3',
 				args: ['/u01/apps/n9/mcp-servers/ragflow-mcp/server.py'],
 				env: {
-					RAGFLOW_API_URL: 'http://192.168.1.245:19080',
-					RAGFLOW_API_KEY: 'ragflow-k0ZTg2YTQ0MjRhOTExZjBiZTIwMDI0Mm'
+					RAGFLOW_API_URL: '${RAGFLOW_API_URL}',
+					RAGFLOW_API_KEY: '${RAGFLOW_API_KEY}'
 				},
 				active: true
 			}
