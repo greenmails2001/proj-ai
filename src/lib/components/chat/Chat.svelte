@@ -75,6 +75,13 @@
 	import { getTools } from '$lib/apis/tools';
 	import { uploadFile } from '$lib/apis/files';
 	import { createOpenAITextStream } from '$lib/apis/streaming';
+	import {
+		resumeHITLWorkflow,
+		interruptWorkflow,
+		resumeInterruptedWorkflow,
+		isResumeCommand,
+		type InterruptResponse
+	} from '$lib/apis/langgraph';
 
 	import { fade } from 'svelte/transition';
 
@@ -83,6 +90,9 @@
 	import Messages from '$lib/components/chat/Messages.svelte';
 	import Navbar from '$lib/components/chat/Navbar.svelte';
 	import ChatControls from './ChatControls.svelte';
+	import UnifiedFrameB from './UnifiedFrameB.svelte';
+	import { panelOpen, selectedArtifact, claudeArtifactsActions } from '$lib/stores/claudeArtifacts';
+	import { workflowTracker } from '$lib/stores/workflowTracker';
 	import EventConfirmDialog from '../common/ConfirmDialog.svelte';
 	import Placeholder from './Placeholder.svelte';
 	import NotificationToast from '../NotificationToast.svelte';
@@ -100,6 +110,7 @@
 	const eventTarget = new EventTarget();
 	let controlPane;
 	let controlPaneComponent;
+	let frameBPane; // Frame B pane reference for resize control
 
 	let messageInput;
 
@@ -144,6 +155,16 @@
 	};
 
 	let taskIds = null;
+
+	// Interrupted workflow state for Claude Code-style resume
+	// Stores info when user presses ESC to resume later with "tiếp tục"
+	let interruptedWorkflowInfo: {
+		threadId: string;
+		checkpointId?: string;
+		canResume: boolean;
+		lastNode?: string;
+		model: string;
+	} | null = null;
 
 	// Chat Input
 	let prompt = '';
@@ -425,6 +446,28 @@
 					} else {
 						toast.info(toastContent);
 					}
+				} else if (type === 'hitl_approval_required' || type === 'hitl' || type === 'interrupted') {
+					// HITL (Human-in-the-Loop) interrupt from LangGraph P13 pattern
+					// Store HITL data in message for HITLActionPanel to display
+					message.hitlData = {
+						type: data?.type || 'hitl_approval_required',
+						draft: data?.draft || '',
+						query: data?.query || '',
+						message: data?.message || 'Yêu cầu phê duyệt',
+						actions: data?.actions || [
+							{ action: 'approve', label: '✅ Phê duyệt', variant: 'success' },
+							{ action: 'reject', label: '❌ Từ chối', variant: 'danger' },
+							{ action: 'edit', label: '✏️ Chỉnh sửa', variant: 'secondary' }
+						]
+					};
+					message.isInterrupted = true;
+					message.hitlThreadId = data?.thread_id || event.thread_id || '';
+					message.hitlRunId = data?.run_id || event.run_id || '';
+
+					console.log('HITL interrupt received:', message.hitlData);
+
+					// Show notification that human input is required
+					toast.warning(message.hitlData.message || 'Workflow đang chờ phê duyệt');
 				} else if (type === 'confirmation') {
 					eventCallback = cb;
 
@@ -521,6 +564,22 @@
 
 	$: if (selectedModels !== null) {
 		savedModelIds();
+	}
+
+	// Frame B pane auto-expand/collapse when panelOpen or workflowTracker changes
+	// Uses same pattern as ChatControls for controlPane
+	$: if (frameBPane && !$mobile) {
+		if ($panelOpen || $workflowTracker.visible) {
+			// Expand Frame B pane to 35% if it's collapsed
+			if (!frameBPane.isExpanded || !frameBPane.isExpanded()) {
+				frameBPane.resize?.(35);
+			}
+		} else {
+			// Collapse Frame B pane
+			if (frameBPane.isExpanded?.()) {
+				frameBPane.collapse?.();
+			}
+		}
 	}
 
 	let pageSubscribe = null;
@@ -904,6 +963,10 @@
 		await showCallOverlay.set(false);
 		await showOverview.set(false);
 		await showArtifacts.set(false);
+
+		// Reset Claude artifacts store and close Frame B panel
+		claudeArtifactsActions.reset();
+		workflowTracker.reset();
 
 		if ($page.url.pathname.includes('/c/')) {
 			window.history.replaceState(history.state, '', `/`);
@@ -1503,6 +1566,88 @@
 			return;
 		}
 
+		// === Claude Code-style Resume ===
+		// Check if user wants to resume an interrupted workflow
+		if (isResumeCommand(userPrompt) && interruptedWorkflowInfo && interruptedWorkflowInfo.canResume) {
+			try {
+				toast.info('▶️ Đang tiếp tục workflow từ checkpoint...');
+
+				const resumeResult = await resumeInterruptedWorkflow(
+					interruptedWorkflowInfo.threadId,
+					userPrompt,
+					interruptedWorkflowInfo.checkpointId,
+					localStorage.token
+				);
+
+				if (resumeResult.success) {
+					// Create a new response message with the resumed output
+					const resumeContent = resumeResult.output?.final_response ||
+						resumeResult.output?.content ||
+						JSON.stringify(resumeResult.output);
+
+					// Add user message for "tiếp tục"
+					const userMessageId = uuidv4();
+					const responseMessageId = uuidv4();
+
+					history.messages[userMessageId] = {
+						id: userMessageId,
+						parentId: history.currentId,
+						childrenIds: [responseMessageId],
+						role: 'user',
+						content: userPrompt,
+						timestamp: Math.floor(Date.now() / 1000)
+					};
+
+					// Add resumed response
+					history.messages[responseMessageId] = {
+						id: responseMessageId,
+						parentId: userMessageId,
+						childrenIds: [],
+						role: 'assistant',
+						model: interruptedWorkflowInfo.model,
+						content: `▶️ **[Resumed]** Tiếp tục từ checkpoint (${interruptedWorkflowInfo.lastNode || 'last step'})\n\n---\n\n${resumeContent}`,
+						done: true,
+						timestamp: Math.floor(Date.now() / 1000)
+					};
+
+					// Update parent's childrenIds
+					if (history.currentId) {
+						history.messages[history.currentId].childrenIds = [
+							...(history.messages[history.currentId].childrenIds || []),
+							userMessageId
+						];
+					}
+
+					history.currentId = responseMessageId;
+
+					// Clear interrupted workflow info
+					interruptedWorkflowInfo = null;
+
+					toast.success('✅ Workflow đã tiếp tục thành công!');
+
+					// Clear input
+					messageInput?.setText('');
+					prompt = '';
+
+					if (autoScroll) {
+						scrollToBottom();
+					}
+
+					return; // Don't continue with normal flow
+				} else {
+					toast.error(`❌ Resume failed: ${resumeResult.error || 'Unknown error'}`);
+					// Clear interrupted info on failure
+					interruptedWorkflowInfo = null;
+					// Continue with normal flow (treat "tiếp tục" as a regular prompt)
+				}
+			} catch (err) {
+				console.error('Resume workflow error:', err);
+				toast.error(`❌ Resume error: ${err}`);
+				interruptedWorkflowInfo = null;
+				// Continue with normal flow
+			}
+		}
+
 		if (
 			files.length > 0 &&
 			files.filter((file) => file.type !== 'image' && file.status === 'uploading').length > 0
@@ -2003,6 +2148,16 @@
 	};
 
 	const stopResponse = async () => {
+		// Get thread ID from current response message (if available)
+		const responseMessage = history.messages[history.currentId];
+		const threadId = (responseMessage as any)?.threadId || `thread_${$chatId}_${Date.now()}`;
+		const currentModel = selectedModels[0] || 'hbcg';
+
+		// Check if this is a LangGraph model (hbcg, data_analysis, etc.)
+		const isLangGraphModel = currentModel.toLowerCase().includes('hbcg') ||
+			currentModel.toLowerCase().includes('langgraph') ||
+			currentModel.toLowerCase().includes('data_analysis');
+
 		if (taskIds) {
 			for (const taskId of taskIds) {
 				const res = await stopTask(localStorage.token, taskId).catch((error) => {
@@ -2013,7 +2168,6 @@
 
 			taskIds = null;
 
-			const responseMessage = history.messages[history.currentId];
 			// Set all response messages to done
 			for (const messageId of history.messages[responseMessage.parentId].childrenIds) {
 				history.messages[messageId].done = true;
@@ -2030,6 +2184,132 @@
 			generating = false;
 			generationController?.abort();
 			generationController = null;
+		}
+
+		// === Claude Code-style Interrupt ===
+		// Call LangGraph interrupt API to save checkpoint for resume
+		if (isLangGraphModel && responseMessage) {
+			try {
+				const interruptResult = await interruptWorkflow(
+					threadId,
+					'User cancelled (ESC)',
+					true, // Save checkpoint
+					localStorage.token
+				);
+
+				if (interruptResult.success && interruptResult.can_resume) {
+					// Store interrupt info for "tiếp tục" command
+					interruptedWorkflowInfo = {
+						threadId: interruptResult.thread_id,
+						checkpointId: interruptResult.checkpoint_id,
+						canResume: interruptResult.can_resume,
+						lastNode: interruptResult.last_node,
+						model: currentModel
+					};
+
+					// Append [Interrupted] message to response content (like Claude Code)
+					const existingContent = responseMessage.content || '';
+					responseMessage.content = existingContent +
+						`\n\n---\n\n**[Interrupted]** ${interruptResult.message}\n` +
+						(interruptResult.can_resume
+							? `💡 Gõ \`tiếp tục\` để tiếp tục từ checkpoint (${interruptResult.last_node || 'last step'})`
+							: '');
+
+					responseMessage.done = true;
+					history.messages[responseMessage.id] = responseMessage;
+
+					// Show toast notification
+					toast.info('⏸️ [Interrupted] - Gõ "tiếp tục" để resume');
+
+					console.log('Workflow interrupted:', interruptResult);
+				} else {
+					// No checkpoint saved, just mark as stopped
+					const existingContent = responseMessage.content || '';
+					responseMessage.content = existingContent + '\n\n---\n\n**[Stopped]** Workflow đã dừng.';
+					responseMessage.done = true;
+					history.messages[responseMessage.id] = responseMessage;
+				}
+			} catch (err) {
+				console.error('Failed to interrupt workflow:', err);
+				// Still mark as done even if interrupt API fails
+				responseMessage.done = true;
+				history.messages[responseMessage.id] = responseMessage;
+			}
+		}
+	};
+
+	/**
+	 * Handle HITL (Human-in-the-Loop) action from HITLActionPanel
+	 *
+	 * Called when user clicks Approve/Reject/Edit buttons.
+	 * Resumes the interrupted LangGraph workflow with the user's response.
+	 */
+	const handleHITLAction = async (data: {
+		action: 'approve' | 'reject' | 'edit';
+		feedback: string;
+		threadId: string;
+		runId: string;
+	}) => {
+		console.log('HITL action triggered:', data);
+
+		// Find the message that has HITL data
+		const message = Object.values(history.messages).find(
+			(m: any) => m.isInterrupted && m.hitlThreadId === data.threadId
+		);
+
+		if (!message) {
+			console.error('Could not find interrupted message for HITL response');
+			toast.error('Không tìm thấy tin nhắn đang chờ phê duyệt');
+			return;
+		}
+
+		// Clear HITL state from message immediately (optimistic update)
+		(message as any).isInterrupted = false;
+
+		try {
+			// Add a status to show we're processing
+			toast.info(
+				data.action === 'approve'
+					? '✅ Đang phê duyệt...'
+					: data.action === 'reject'
+						? '❌ Đang từ chối...'
+						: '✏️ Đang gửi yêu cầu chỉnh sửa...'
+			);
+
+			// Call LangGraph resume API
+			const result = await resumeHITLWorkflow(data.threadId, data.runId || null, {
+				action: data.action,
+				feedback: data.feedback || ''
+			});
+
+			if (result.success) {
+				toast.success(
+					data.action === 'approve'
+						? 'Đã phê duyệt thành công'
+						: data.action === 'reject'
+							? 'Đã từ chối'
+							: 'Đã gửi yêu cầu chỉnh sửa'
+				);
+
+				// Clear HITL data from message
+				(message as any).hitlData = null;
+
+				// If result contains new output, append to message content
+				if (result.output?.final_response) {
+					(message as any).content += '\n\n' + result.output.final_response;
+				}
+
+				history.messages[(message as any).id] = message;
+			} else {
+				// Restore HITL state if resume failed
+				(message as any).isInterrupted = true;
+				toast.error(`Lỗi: ${result.error || 'Không thể xử lý phản hồi'}`);
+			}
+		} catch (error) {
+			console.error('HITL action failed:', error);
+			// Restore HITL state on error
+			(message as any).isInterrupted = true;
+			toast.error('Lỗi khi xử lý phản hồi HITL');
 		}
 	};
 
@@ -2227,6 +2507,49 @@
 				});
 				currentChatPage.set(1);
 				await chats.set(await getChatList(localStorage.token, $currentChatPage));
+
+				// Auto-generate title for new chats after first message exchange
+				if (chat && (chat.title === 'New Chat' || chat.title === $i18n.t('New Chat'))) {
+					const messages = createMessagesList(history, history.currentId);
+					// Check if we have at least one user message and one assistant response
+					if (messages.length >= 2) {
+						const conversationMessages = messages.map((message) => ({
+							role: message.role,
+							content: message.content
+						}));
+
+						const model = chat.models?.at(0) ?? selectedModels?.at(0) ?? '';
+
+						if (model) {
+							try {
+								const generatedTitle = await generateTitle(
+									localStorage.token,
+									model,
+									conversationMessages
+								);
+
+								if (generatedTitle && generatedTitle !== chat.title) {
+									// Update chat with new title
+									await updateChatById(localStorage.token, _chatId, {
+										title: generatedTitle
+									});
+
+									// Update local chat object and title store
+									chat.title = generatedTitle;
+									_chatTitle.set(generatedTitle);
+
+									// Refresh chat list to show new title
+									await chats.set(await getChatList(localStorage.token, $currentChatPage));
+
+									console.log('[Auto-rename] Generated title:', generatedTitle);
+								}
+							} catch (error) {
+								console.error('[Auto-rename] Failed to generate title:', error);
+								// Don't show error to user, just log it
+							}
+						}
+					}
+				}
 			}
 		}
 	};
@@ -2343,7 +2666,10 @@
 			{/if}
 
 			<PaneGroup direction="horizontal" class="w-full h-full">
-				<Pane defaultSize={50} minSize={30} class="h-full flex relative max-w-full flex-col">
+				<Pane
+					defaultSize={65}
+					minSize={40}
+					class="h-full flex relative max-w-full flex-col">
 					<Navbar
 						bind:this={navbarElement}
 						chat={{
@@ -2436,6 +2762,7 @@
 										topPadding={true}
 										bottomPadding={files.length > 0}
 										{onSelect}
+										on:hitlAction={(e) => handleHITLAction(e.detail)}
 									/>
 								</div>
 							</div>
@@ -2560,7 +2887,57 @@
 					{showMessage}
 					{eventTarget}
 				/>
+
+				<!-- Frame B: Claude-style artifact panel -->
+				<!-- Desktop/Tablet: side-by-side with PaneResizer -->
+				<!-- Pattern: PaneResizer conditionally rendered, Pane always rendered with defaultSize=0 -->
+				{#if ($panelOpen || $workflowTracker.visible) && !$mobile}
+					<PaneResizer
+						class="relative flex items-center justify-center group border-l border-gray-100 dark:border-gray-800 hover:border-blue-400 dark:hover:border-blue-500 transition z-20"
+						id="frameb-resizer"
+					>
+						<!-- Invisible wider hit area for easier dragging -->
+						<div class="absolute -left-1.5 -right-1.5 -top-0 -bottom-0 z-20 cursor-col-resize bg-transparent" />
+						<!-- Visible drag handle indicator -->
+						<div class="w-0.5 h-8 bg-gray-300 dark:bg-gray-600 rounded-full group-hover:bg-blue-400 dark:group-hover:bg-blue-500 transition-colors" />
+					</PaneResizer>
+				{/if}
+				{#if !$mobile}
+					<Pane
+						bind:pane={frameBPane}
+						defaultSize={0}
+						collapsible={true}
+						onCollapse={() => {
+							claudeArtifactsActions.setPanelOpen(false);
+							workflowTracker.close();
+						}}
+						class="h-full bg-white dark:bg-gray-850 z-10"
+					>
+						{#if $panelOpen || $workflowTracker.visible}
+							<UnifiedFrameB
+								visible={true}
+								embedded={true}
+								on:close={() => {
+									claudeArtifactsActions.setPanelOpen(false);
+									workflowTracker.close();
+								}}
+							/>
+						{/if}
+					</Pane>
+				{/if}
 			</PaneGroup>
+
+			<!-- Mobile: Frame B as popup overlay -->
+			{#if ($panelOpen || $workflowTracker.visible) && $mobile}
+				<UnifiedFrameB
+					visible={true}
+					embedded={false}
+					on:close={() => {
+						claudeArtifactsActions.setPanelOpen(false);
+						workflowTracker.close();
+					}}
+				/>
+			{/if}
 		</div>
 	{:else if loading}
 		<div class=" flex items-center justify-center h-full w-full">

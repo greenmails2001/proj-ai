@@ -125,11 +125,22 @@
 
 	// Track previous pageId to detect changes
 	let previousPageId: string | null = null;
+	let pendingPageId: string | null = null; // Track pending navigation during loading
 
 	// Reload page when pageId changes (navigation from sidebar)
 	// Using function to avoid multiple reactive triggers
 	const handlePageIdChange = (newPageId: string, wasLoaded: boolean, prevId: string | null) => {
-		if (!newPageId || !wasLoaded || newPageId === prevId || isLoadingPage) {
+		if (!newPageId || !wasLoaded) {
+			return;
+		}
+		// Same page - no action needed
+		if (newPageId === prevId) {
+			return;
+		}
+		// If already loading, queue this page for later
+		if (isLoadingPage) {
+			console.log('[Trilium] Page change queued (loading in progress):', { newPageId, prevId });
+			pendingPageId = newPageId;
 			return;
 		}
 		console.log('[Trilium] Page change detected:', { newPageId, prevId, wasLoaded });
@@ -144,10 +155,14 @@
 		// Reset BookView toggle to default (auto-detect will handle it)
 		showBookView = false;
 		previousPageId = newPageId;
+		pendingPageId = null;
 		loadPage();
 	};
 
-	$: handlePageIdChange(pageId, loaded, previousPageId);
+	// Only trigger on pageId changes (not on previousPageId changes)
+	$: if (pageId && loaded) {
+		handlePageIdChange(pageId, loaded, previousPageId);
+	}
 
 	// Helper to close all side panels
 	const closeAllPanels = () => {
@@ -209,13 +224,20 @@
 			console.log('[Trilium] loadPage() skipped - already loading');
 			return;
 		}
-		console.log('[Trilium] loadPage() called for:', pageId);
+		const currentPageId = pageId; // Capture current pageId to detect if it changed during load
+		console.log('[Trilium] loadPage() called for:', currentPageId);
 		isLoadingPage = true;
 		isLoadingContent = true; // Prevent handleEditorChange from detecting changes
 		hasUnsavedChanges = false; // Reset unsaved state
 		try {
 			// Simple loading - use original getPage API
-			pageData = await getPage(localStorage.token, pageId);
+			pageData = await getPage(localStorage.token, currentPageId);
+
+			// Check if page changed during loading - if so, don't update state
+			if (pageId !== currentPageId) {
+				console.log('[Trilium] Page changed during load, skipping state update');
+				return;
+			}
 
 			editorValue = pageData.content?.content_md || '';
 			editorHtml = pageData.content?.content_html || '';
@@ -225,7 +247,7 @@
 
 			// Load child pages for BookView
 			try {
-				childPages = await getChildPages(localStorage.token, pageId);
+				childPages = await getChildPages(localStorage.token, currentPageId);
 			} catch {
 				childPages = [];
 			}
@@ -233,7 +255,7 @@
 			// Update tab if exists
 			updateCurrentTab();
 
-			console.log('[Trilium] loadPage() completed successfully');
+			console.log('[Trilium] loadPage() completed successfully for:', currentPageId);
 		} catch (error) {
 			console.error('[Trilium] loadPage() error:', error);
 			toast.error(`${error}`);
@@ -243,7 +265,17 @@
 			// Allow change detection after a short delay to let editor settle
 			setTimeout(() => {
 				isLoadingContent = false;
-			}, 500);
+			}, 300); // Reduced from 500ms for faster response
+
+			// Check if there's a pending page navigation
+			if (pendingPageId && pendingPageId !== currentPageId) {
+				console.log('[Trilium] Processing pending page:', pendingPageId);
+				const nextPageId = pendingPageId;
+				pendingPageId = null;
+				previousPageId = nextPageId;
+				// Navigate to the pending page
+				goto(`/trilium/${notebookId}/${sectionId}/${nextPageId}`);
+			}
 		}
 	};
 

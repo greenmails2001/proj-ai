@@ -49,11 +49,29 @@
 	import { KokoroWorker } from '$lib/workers/KokoroWorker';
 	import FileItem from '$lib/components/common/FileItem.svelte';
 	import FollowUps from './ResponseMessage/FollowUps.svelte';
+	import HITLActionPanel from './ResponseMessage/HITLActionPanel.svelte';
 	import { fade } from 'svelte/transition';
 	import { flyAndScale } from '$lib/utils/transitions';
 	import RegenerateMenu from './ResponseMessage/RegenerateMenu.svelte';
 	import StatusHistory from './ResponseMessage/StatusHistory.svelte';
 	import FullHeightIframe from '$lib/components/common/FullHeightIframe.svelte';
+	import { ArtifactsPanel } from '$lib/components/artifacts';
+
+	// Claude-style Artifacts
+	import { parseArtifact, detectCodeBlockArtifacts } from '$lib/utils/artifacts';
+	import { claudeArtifacts, claudeArtifactsActions, panelOpen, selectedArtifact } from '$lib/stores/claudeArtifacts';
+	import ArtifactCardInline from '$lib/components/artifacts/ArtifactCardInline.svelte';
+
+	// Content Classification (inline vs artifact)
+	import { classifyContent, isClaudeArtifact, extractCodeBlocks, extractSteps, hasSignificantSteps, extractLangGraphSteps, hasLangGraphPatternSteps, stripLangGraphSteps } from '$lib/utils/contentClassifier';
+	import InlineContent from './InlineContent.svelte';
+	import StepDisplay from './StepDisplay.svelte';
+	import LangGraphStepRenderer from './LangGraphStepRenderer.svelte';
+
+	// N9 Workflow Tracker
+	import { workflowTracker } from '$lib/stores/workflowTracker';
+
+	// UnifiedFrameB is now rendered in Chat.svelte for side-by-side layout
 
 	interface MessageType {
 		id: string;
@@ -109,7 +127,7 @@
 	export let chatId = '';
 	export let history;
 	export let messageId;
-	export let selectedModels = [];
+	export let selectedModels: string[] = [];
 
 	let message: MessageType = JSON.parse(JSON.stringify(history.messages[messageId]));
 	$: if (history.messages) {
@@ -143,9 +161,394 @@
 	export let editCodeBlock = true;
 	export let topPadding = false;
 
+	// HITL (Human-in-the-Loop) - derive from message or use props as fallback
+	export let hitlDataProp: {
+		type: string;
+		draft?: string;
+		query?: string;
+		message?: string;
+		actions?: Array<{ action: string; label: string; variant?: string }>;
+	} | null = null;
+	export let isInterruptedProp = false;
+	export let threadIdProp = '';
+	export let runIdProp = '';
+	export let onHITLAction: (data: { action: string; feedback: string; threadId: string; runId: string }) => void = () => {};
+
+	// Derive HITL data from message (set by Chat.svelte chatEventHandler) or use props as fallback
+	$: hitlData = (message as any)?.hitlData || hitlDataProp;
+	$: isInterrupted = (message as any)?.isInterrupted || isInterruptedProp;
+	$: hitlThreadId = (message as any)?.hitlThreadId || threadIdProp;
+	$: hitlRunId = (message as any)?.hitlRunId || runIdProp;
+
+	// Handle HITL action from HITLActionPanel
+	function handleHITLActionLocal(detail: { action: string; feedback: string; threadId: string; runId: string }) {
+		// Dispatch event to parent components (bubbles up to Chat.svelte)
+		dispatch('hitlAction', detail);
+		// Also call the prop handler for backward compatibility
+		onHITLAction(detail);
+	}
+
 	let citationsElement: HTMLDivElement;
 	let buttonsContainerElement: HTMLDivElement;
 	let showDeleteConfirm = false;
+
+	// Artifacts panel (WebUI Snippet Library)
+	let artifactsPanel: HTMLElement | null = null;
+	let showArtifacts = false;
+	let hasArtifactsDetected = false;
+
+	// N9 Workflow detection - show button for LangGraph pipeline responses
+	// IMPORTANT: Detect by CONTENT format (LangGraph steps), NOT by model name
+	// This ensures Frame A-B works with ANY model (n9_*, hbcg, custom, etc.)
+	// The actual detection happens via hasLangGraphPatternSteps() → useLangGraphRenderer
+	$: isN9WorkflowMessage = useLangGraphRenderer;
+
+	// Claude-style Artifacts Panel
+	let hasClaudeArtifact = false;
+	let claudeArtifactData: Record<string, any> | null = null;
+	let showArtifactCode = false; // Toggle for code view (expand/collapse code)
+	// Initialize as minimized if message is already done (for page reload/history view)
+	let showArtifactPreview = !message.done; // Toggle for Frame A visibility (minimize/maximize)
+	let showDetailPanel = false; // Toggle for Frame B visibility (detail panel on right)
+
+	// Sync showDetailPanel with panelOpen store (Frame B is now rendered in Chat.svelte)
+	$: if (showDetailPanel) {
+		claudeArtifactsActions.setPanelOpen(true);
+	}
+
+	// Track previous artifact identifier to detect new artifacts
+	let previousArtifactId: string | null = null;
+
+	// Content Classification - determines inline vs artifact display
+	$: contentClassification = message.content ? classifyContent(
+		message.content,
+		claudeArtifactData?.type
+	) : null;
+
+	// Should display as inline content (short content <80 lines OR mixed content with code blocks)
+	// Both 'inline' and 'mixed' types use InlineContent component
+	$: shouldShowInline = (contentClassification?.type === 'inline' || contentClassification?.type === 'mixed') && !hasClaudeArtifact;
+
+	// Extract code blocks for InlineContent component
+	$: codeBlocks = message.content ? extractCodeBlocks(message.content) : [];
+
+	// Extract steps for StepDisplay component (N-step expand/collapse)
+	// Pass !message.done to indicate streaming state for real-time status updates
+	$: extractedSteps = message.content ? extractSteps(message.content, !message.done) : [];
+	$: showStepDisplay = extractedSteps.length >= 2;
+
+	// Extract LangGraph steps with pattern information for enhanced rendering
+	$: langGraphSteps = message.content ? extractLangGraphSteps(message.content, !message.done) : [];
+	$: useLangGraphRenderer = message.content ? hasLangGraphPatternSteps(message.content) : false;
+
+	// When using LangGraphRenderer, strip steps from content to show only Final Answer
+	// This prevents duplicate rendering (timeline + raw "Step 1:" text)
+	$: displayContent = useLangGraphRenderer && langGraphSteps.length > 0
+		? stripLangGraphSteps(message.content || '')
+		: message.content || '';
+
+	// Debug: Log Final Answer extraction
+	$: if (useLangGraphRenderer && message.done) {
+		console.log('[ResponseMessage] Final Answer extracted:', {
+			hasDisplayContent: displayContent.length > 0,
+			displayContentLength: displayContent.length,
+			displayContentPreview: displayContent.slice(0, 200),
+			originalContentLength: message.content?.length || 0,
+			stepsCount: langGraphSteps.length
+		});
+	}
+
+	// Detect Claude artifacts in message content
+	// NOTE: When using LangGraphRenderer, code blocks (mermaid/html) are rendered
+	// INSIDE step blocks by LangGraphStepRenderer, so we skip auto-detection here
+	$: if (message.content && $settings?.detectClaudeArtifacts) {
+		// First try :::artifact{} directive format (always detect this)
+		let parsed = parseArtifact(message.content);
+
+		// If no directive found AND not using LangGraph renderer,
+		// try detecting mermaid/html code blocks as standalone artifacts
+		// Skip this when useLangGraphRenderer=true because LangGraphStepRenderer
+		// handles code blocks as sub-blocks inside each step
+		if (!parsed && !useLangGraphRenderer) {
+			const codeBlockResult = detectCodeBlockArtifacts(message.content, true);
+			if (codeBlockResult.artifacts.length > 0) {
+				// Use the first detected code block artifact (mermaid/html)
+				parsed = codeBlockResult.artifacts[0];
+			}
+		}
+
+		if (parsed) {
+			// Set conversation context before adding artifact
+			if (chatId) {
+				claudeArtifactsActions.setConversation(chatId);
+			}
+
+			// Add artifact (will auto-open panel in store)
+			claudeArtifactsActions.addArtifact(parsed);
+
+			// Store artifact data for Frame A metadata display
+			hasClaudeArtifact = true;
+			claudeArtifactData = parsed;
+
+			// Auto-switch Frame B content when new artifact detected (Claude.ai behavior)
+			// If Frame B is already open and this is a NEW artifact, update content automatically
+			if (showDetailPanel && previousArtifactId !== parsed.identifier) {
+				// Frame B is open - auto-switch to new artifact content
+				console.log('Auto-switching to new artifact:', parsed.identifier);
+			}
+			previousArtifactId = parsed.identifier;
+
+			// Auto-open Frame B during streaming (Claude.ai behavior)
+			if (!message.done && !showDetailPanel) {
+				showDetailPanel = true;
+			}
+
+			// Save artifact to backend API (persist to database)
+			saveArtifactToBackend(parsed, chatId, message.id).catch((error) => {
+				console.error('Failed to save artifact to backend:', error);
+			});
+
+			// Note: Panel open state is managed by store.panelOpen
+			// addArtifact() auto-sets panelOpen = true
+		} else {
+			hasClaudeArtifact = false;
+			claudeArtifactData = null;
+		}
+	}
+
+	// Claude.ai UX: Keep artifact visible after completion
+	// DON'T auto-collapse - user will manually interact with it
+	// Panel stays open, Frame A stays expanded until user clicks minimize
+	$: if (message.done && hasClaudeArtifact) {
+		// Keep panel open - don't auto-collapse (Claude.ai behavior)
+		// User can click minimize button or artifact badge to toggle
+	}
+
+	// Detect artifacts in Final Answer (displayContent) for LangGraph mode
+	// This enables Claude-style artifact cards in the Final Answer section
+	// Type: Array of non-null Artifact objects (from $lib/utils/artifacts)
+	let finalAnswerArtifacts: NonNullable<ReturnType<typeof parseArtifact>>[] = [];
+	let finalAnswerTextContent: string = '';
+
+	$: if (displayContent && useLangGraphRenderer && $settings?.detectClaudeArtifacts) {
+		// Extract artifacts from Final Answer content
+		const detectedArtifacts: Artifact[] = [];
+		let remainingContent = displayContent;
+
+		// 1. Check for :::artifact{} directive format
+		const parsed = parseArtifact(displayContent);
+		if (parsed) {
+			detectedArtifacts.push(parsed);
+			// Remove artifact directive from content for clean display
+			remainingContent = remainingContent.replace(/:::artifact\{[^}]*\}[\s\S]*?:::/g, '').trim();
+		}
+
+		// 2. Detect code block artifacts (mermaid, html, json, etc.)
+		const codeBlockResult = detectCodeBlockArtifacts(displayContent, true);
+		if (codeBlockResult.artifacts.length > 0) {
+			detectedArtifacts.push(...codeBlockResult.artifacts);
+			// Remove code blocks from display content
+			remainingContent = codeBlockResult.remainingContent || remainingContent;
+		}
+
+		// 3. Check for markdown tables (data artifacts)
+		const tableMatch = displayContent.match(/\|[^\n]+\|\n\|[-:\s|]+\|\n(\|[^\n]+\|\n?)+/g);
+		if (tableMatch) {
+			tableMatch.forEach((table, idx) => {
+				detectedArtifacts.push({
+					id: `table-${message.id}-${idx}`,
+					identifier: `table-${message.id}-${idx}`,
+					type: 'text/csv',
+					title: 'Data Table',
+					content: table,
+					createdAt: new Date(),
+					version: 1
+				});
+			});
+		}
+
+		// 4. Check for structured JSON data
+		const jsonMatch = displayContent.match(/```json\s*([\s\S]*?)```/g);
+		if (jsonMatch) {
+			jsonMatch.forEach((json, idx) => {
+				const content = json.replace(/```json\s*/, '').replace(/```$/, '').trim();
+				detectedArtifacts.push({
+					id: `json-${message.id}-${idx}`,
+					identifier: `json-${message.id}-${idx}`,
+					type: 'application/json',
+					title: 'JSON Data',
+					content: content,
+					createdAt: new Date(),
+					version: 1
+				});
+			});
+		}
+
+		finalAnswerArtifacts = detectedArtifacts;
+		finalAnswerTextContent = remainingContent;
+
+		// Auto-save detected artifacts to DB
+		if (detectedArtifacts.length > 0 && message.done && chatId) {
+			claudeArtifactsActions.setConversation(chatId);
+			detectedArtifacts.forEach(artifact => {
+				saveArtifactToBackend(artifact, chatId, message.id).catch(err => {
+					console.warn('Failed to save Final Answer artifact:', err);
+				});
+			});
+		}
+	} else {
+		finalAnswerArtifacts = [];
+		finalAnswerTextContent = displayContent || '';
+	}
+
+	/**
+	 * Save detected artifact to backend API
+	 * Maps from in-memory artifact format to backend API format
+	 */
+	async function saveArtifactToBackend(
+		artifact: Artifact,
+		chatSessionId: string,
+		messageId: string
+	) {
+		try {
+			// Map artifact type to backend format
+			const typeMapping = {
+				'text/html': 'html',
+				'text/mermaid': 'diagram',
+				'application/vnd.svelte.dashboard': 'component'
+			};
+
+			const backendType = typeMapping[artifact.type] || 'document';
+
+			// Prepare artifact data for backend
+			const artifactData = {
+				name: artifact.title,
+				description: `Auto-detected artifact from chat`,
+				type: backendType,
+				language: artifact.language || detectLanguage(artifact.content),
+				content: artifact.content,
+				chat_id: chatSessionId,
+				message_id: messageId,
+				is_system: false,
+				is_starred: false,
+				category: detectCategory(artifact.title, artifact.content),
+				tags: extractTags(artifact.title, artifact.content)
+			};
+
+			// Call backend API
+			const response = await fetch('/api/v1/artifacts', {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify(artifactData)
+			});
+
+			if (!response.ok) {
+				throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+			}
+
+			const savedArtifact = await response.json();
+			console.log('Artifact saved to backend:', savedArtifact.id);
+		} catch (error) {
+			console.error('Error saving artifact to backend:', error);
+			throw error;
+		}
+	}
+
+	/**
+	 * Detect programming language from content
+	 */
+	function detectLanguage(content: string): string {
+		if (content.includes('<!DOCTYPE html>') || content.includes('<html')) return 'html';
+		if (content.includes('graph TD') || content.includes('sequenceDiagram')) return 'mermaid';
+		if (content.includes('import React') || content.includes('export default')) return 'jsx';
+		if (content.includes('<script lang="ts">')) return 'typescript';
+		if (content.includes('<script>')) return 'javascript';
+		return 'text';
+	}
+
+	/**
+	 * Detect artifact category from title and content
+	 * Categories: learn, life, game, creative, outdoors
+	 */
+	function detectCategory(title: string, content: string): string | null {
+		const text = (title + ' ' + content).toLowerCase();
+
+		// Educational/Learning
+		if (
+			text.includes('tutorial') ||
+			text.includes('learn') ||
+			text.includes('guide') ||
+			text.includes('lesson')
+		) {
+			return 'learn';
+		}
+
+		// Life hacks/Productivity
+		if (
+			text.includes('calculator') ||
+			text.includes('tracker') ||
+			text.includes('budget') ||
+			text.includes('todo')
+		) {
+			return 'life';
+		}
+
+		// Games
+		if (
+			text.includes('game') ||
+			text.includes('puzzle') ||
+			text.includes('quiz') ||
+			text.includes('play')
+		) {
+			return 'game';
+		}
+
+		// Creative
+		if (
+			text.includes('art') ||
+			text.includes('design') ||
+			text.includes('draw') ||
+			text.includes('canvas')
+		) {
+			return 'creative';
+		}
+
+		// Outdoors (less common in code artifacts)
+		if (
+			text.includes('outdoor') ||
+			text.includes('hike') ||
+			text.includes('weather') ||
+			text.includes('map')
+		) {
+			return 'outdoors';
+		}
+
+		return null; // No category detected
+	}
+
+	/**
+	 * Extract tags from title and content
+	 */
+	function extractTags(title: string, content: string): string[] {
+		const tags: string[] = [];
+
+		// Add title as first tag
+		if (title) tags.push(title.toLowerCase().replace(/\s+/g, '-'));
+
+		// Detect common keywords
+		const keywords = ['chart', 'graph', 'form', 'table', 'calculator', 'dashboard', 'widget'];
+		const text = (title + ' ' + content).toLowerCase();
+
+		keywords.forEach((keyword) => {
+			if (text.includes(keyword) && !tags.includes(keyword)) {
+				tags.push(keyword);
+			}
+		});
+
+		return tags.slice(0, 5); // Limit to 5 tags
+	}
 
 	let model = null;
 	$: model = $models.find((m) => m.id === message.model);
@@ -759,45 +1162,346 @@
 								{:else if message.content && message.error !== true}
 									<!-- always show message contents even if there's an error -->
 									<!-- unless message.error === true which is legacy error handling, where the error message is stored in message.content -->
-									<ContentRenderer
-										id={`${chatId}-${message.id}`}
-										messageId={message.id}
-										{history}
-										{selectedModels}
-										content={message.content}
-										sources={message.sources}
-										floatingButtons={message?.done &&
-											!readOnly &&
-											($settings?.showFloatingActionButtons ?? true)}
-										save={!readOnly}
-										preview={!readOnly}
-										{editCodeBlock}
-										{topPadding}
-										done={($settings?.chatFadeStreamingText ?? true)
-											? (message?.done ?? false)
-											: true}
-										{model}
-										onTaskClick={async (e) => {
-											console.log(e);
-										}}
-										onSourceClick={async (id, idx) => {
-											console.log(id, idx);
 
-											if (citationsElement) {
-												citationsElement?.showSourceModal(idx - 1);
-											}
-										}}
-										onAddMessages={({ modelId, parentId, messages }) => {
-											addMessages({ modelId, parentId, messages });
-										}}
-										onSave={({ raw, oldContent, newContent }) => {
-											history.messages[message.id].content = history.messages[
-												message.id
-											].content.replace(raw, raw.replace(oldContent, newContent));
+									<!-- Frame A: Artifact preview panel -->
+									{#if hasClaudeArtifact && claudeArtifactData}
+										<!-- Minimized: Show artifact badge with content preview (Claude-style) -->
+										{#if !showArtifactPreview}
+											<div class="artifact-minimized bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-900/20 dark:to-purple-900/20 rounded-lg p-3 mb-2 border border-blue-200 dark:border-blue-800 shadow-sm">
+												<div class="flex items-start justify-between gap-3">
+													<div class="flex-1 min-w-0">
+														<div class="flex items-center gap-2 mb-1.5">
+															<div class="text-blue-600 dark:text-blue-400 text-base">📦</div>
+															<div class="text-sm font-semibold text-gray-800 dark:text-gray-200 truncate">
+																{claudeArtifactData.title}
+															</div>
+															<div class="text-[10px] px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 rounded">
+																{claudeArtifactData.type.split('/')[1]}
+															</div>
+														</div>
+														<!-- Content preview: show first 5 lines with more text -->
+														<div class="text-xs text-gray-600 dark:text-gray-400 line-clamp-5 pl-6 leading-relaxed">
+															{#if claudeArtifactData.type === 'text/html'}
+																<span class="text-purple-600 dark:text-purple-400">HTML Document</span> •
+																{claudeArtifactData.content.replace(/<[^>]*>/g, '').substring(0, 300)}
+															{:else if claudeArtifactData.type === 'text/mermaid'}
+																<span class="text-green-600 dark:text-green-400">Mermaid Diagram</span> •
+																{claudeArtifactData.content.substring(0, 300)}
+															{:else}
+																{claudeArtifactData.content.substring(0, 350)}
+															{/if}
+														</div>
+													</div>
+													<div class="flex flex-col items-end gap-1.5 shrink-0">
+														<!-- Expand button: show more in Frame A -->
+														<button
+															type="button"
+															class="text-xs px-2 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded transition-colors"
+															on:click|stopPropagation={() => showArtifactPreview = true}
+															title="Expand preview in chat"
+														>
+															▶ Expand
+														</button>
+														<!-- View button: open in Frame B -->
+														<button
+															type="button"
+															class="text-xs px-2 py-1 bg-blue-100 hover:bg-blue-200 dark:bg-blue-900/50 dark:hover:bg-blue-800/50 text-blue-700 dark:text-blue-300 rounded transition-colors"
+															on:click|stopPropagation={() => showDetailPanel = true}
+															title="Open in side panel"
+														>
+															👁️ View
+														</button>
+													</div>
+												</div>
+											</div>
+										{:else}
+											<!-- Expanded: Show full artifact preview -->
+											<div class="artifact-collapsed-view bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-900/20 dark:to-purple-900/20 rounded-lg p-3 mb-2 border border-blue-200 dark:border-blue-800">
+												<div class="flex items-center justify-between">
+													<div class="flex items-center gap-2">
+														<div class="text-blue-600 dark:text-blue-400 text-lg">📦</div>
+														<div>
+															<div class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+																{claudeArtifactData.title}
+															</div>
+															<div class="text-xs text-gray-600 dark:text-gray-400">
+																Type: {claudeArtifactData.type} • ID: {claudeArtifactData.identifier}
+															</div>
+														</div>
+													</div>
+													<div class="flex items-center gap-2">
+														<button
+															type="button"
+															class="text-xs px-2 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded transition-colors"
+															on:click={() => showArtifactPreview = false}
+															title="Minimize artifact preview"
+														>
+															▼ Minimize
+														</button>
+														<button
+															type="button"
+															class="text-xs px-2 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded transition-colors"
+															on:click={() => (showArtifactCode = !showArtifactCode)}
+														>
+															{showArtifactCode ? '🔼 Hide Code' : '👁️ Code'}
+														</button>
+														<button
+															type="button"
+															class="text-xs px-2 py-1 bg-blue-100 hover:bg-blue-200 dark:bg-blue-900/50 dark:hover:bg-blue-800/50 text-blue-700 dark:text-blue-300 rounded transition-colors"
+															on:click={() => showDetailPanel = true}
+															title="Open in side panel"
+														>
+															🖥️ Panel
+														</button>
+													</div>
+												</div>
 
-											updateChat();
-										}}
-									/>
+											{#if showArtifactCode}
+												<div class="mt-3 pt-3 border-t border-blue-200 dark:border-blue-800">
+													<ContentRenderer
+												id={`${chatId}-${message.id}`}
+												messageId={message.id}
+												{history}
+												{selectedModels}
+												content={message.content}
+												sources={message.sources}
+												floatingButtons={message?.done &&
+													!readOnly &&
+													($settings?.showFloatingActionButtons ?? true)}
+												save={!readOnly}
+												preview={!readOnly}
+												{editCodeBlock}
+												{topPadding}
+												done={($settings?.chatFadeStreamingText ?? true)
+													? (message?.done ?? false)
+													: true}
+												{model}
+												onTaskClick={async (e) => {
+													console.log(e);
+												}}
+												onSourceClick={async (id, idx) => {
+													console.log(id, idx);
+		
+													if (citationsElement) {
+														citationsElement?.showSourceModal(idx - 1);
+													}
+												}}
+												onAddMessages={({ modelId, parentId, messages }) => {
+													addMessages({ modelId, parentId, messages });
+												}}
+												onSave={({ raw, oldContent, newContent }) => {
+													history.messages[message.id].content = history.messages[
+														message.id
+													].content.replace(raw, raw.replace(oldContent, newContent));
+
+													updateChat();
+												}}
+													/>
+												</div>
+											{/if}
+										</div>
+									{/if}
+									{/if}
+
+									<!-- LangGraph Step Display (ALWAYS show if steps detected, regardless of artifact) -->
+									{#if showStepDisplay && extractedSteps.length > 0}
+										{#if useLangGraphRenderer && langGraphSteps.length > 0}
+											<!-- Enhanced LangGraph renderer with pattern colors/icons -->
+											<LangGraphStepRenderer
+												steps={langGraphSteps}
+												isStreaming={!message.done}
+												{chatId}
+												on:openArtifact={(e) => {
+													// Open sub-block artifact in Frame B
+													const { artifact } = e.detail;
+													showDetailPanel = true;
+													claudeArtifactData = {
+														identifier: artifact.identifier,
+														title: artifact.title,
+														type: artifact.type,
+														language: artifact.language || 'text',
+														content: artifact.content
+													};
+												}}
+											/>
+										{:else}
+											<!-- Default step display (Claude.ai style) -->
+											<StepDisplay
+												steps={extractedSteps}
+												title={extractedSteps.length > 3 ? 'Analysis Steps' : 'Steps'}
+											/>
+										{/if}
+									{/if}
+
+									<!-- Normal message content rendering -->
+									<!-- When using LangGraphRenderer:
+									     - DO NOT render raw message.content (would duplicate step text)
+									     - ONLY render displayContent (Final Answer) if it exists
+									     When NOT using LangGraphRenderer:
+									     - Render full message.content as normal
+									-->
+									{#if !hasClaudeArtifact}
+										{#if useLangGraphRenderer && langGraphSteps.length > 0}
+											<!-- LangGraph mode: Show Final Answer with Claude-style artifact cards -->
+											{#if displayContent && displayContent.trim().length > 0}
+												<!-- Show artifact cards (Claude.ai style - compact inline cards) -->
+												{#if finalAnswerArtifacts.length > 0}
+													<div class="artifact-cards-container my-3 space-y-2">
+														{#each finalAnswerArtifacts as artifact (artifact?.identifier || artifact?.id)}
+															{#if artifact}
+																<ArtifactCardInline
+																	{artifact}
+																	{chatId}
+																	token={localStorage.getItem('token') || ''}
+																	on:open={(e) => {
+																		// Open Frame B with this artifact
+																		showDetailPanel = true;
+																		claudeArtifactData = e.detail.artifact;
+																	}}
+																/>
+															{/if}
+														{/each}
+													</div>
+												{/if}
+
+												<!-- Show remaining text content (after artifacts extracted) -->
+												{#if finalAnswerTextContent && finalAnswerTextContent.trim().length > 0}
+													{#if shouldShowInline && contentClassification}
+														<InlineContent
+															id={`${chatId}-${message.id}-final`}
+															content={finalAnswerTextContent}
+															{codeBlocks}
+															{model}
+															done={message?.done ?? false}
+															showCopyIcon={message?.done ?? false}
+														/>
+													{:else}
+														<ContentRenderer
+															id={`${chatId}-${message.id}-final`}
+															messageId={message.id}
+															{history}
+															{selectedModels}
+															content={finalAnswerTextContent}
+															sources={message.sources}
+															floatingButtons={message?.done &&
+																!readOnly &&
+																($settings?.showFloatingActionButtons ?? true)}
+															save={!readOnly}
+															preview={!readOnly}
+															{editCodeBlock}
+															{topPadding}
+															done={($settings?.chatFadeStreamingText ?? true)
+																? (message?.done ?? false)
+																: true}
+															{model}
+														/>
+													{/if}
+												{/if}
+											{/if}
+											<!-- If no Final Answer yet, don't render anything extra -->
+										{:else}
+											<!-- Normal mode (no LangGraph steps): render full content -->
+											<!-- Check if should show inline with copy icon (short content <80 lines) -->
+											{#if shouldShowInline && contentClassification}
+												<!-- Inline Content with copy icon (Claude.ai style for short content) -->
+												<InlineContent
+													id={`${chatId}-${message.id}`}
+													content={message.content}
+												{codeBlocks}
+												{model}
+												done={message?.done ?? false}
+												showCopyIcon={message?.done ?? false}
+												onCodeBlockClick={(block) => {
+													// Open code block in Frame B as artifact
+													showDetailPanel = true;
+													claudeArtifactData = {
+														identifier: `code-${block.startLine}`,
+														title: `${block.language || 'Code'} (${block.lineCount} lines)`,
+														type: 'text/code',
+														language: block.language,
+														content: block.code
+													};
+												}}
+												on:openCodeInArtifact={(e) => {
+													const { block } = e.detail;
+													showDetailPanel = true;
+													claudeArtifactData = {
+														identifier: `code-${block.startLine}`,
+														title: `${block.language || 'Code'} (${block.lineCount} lines)`,
+														type: 'text/code',
+														language: block.language,
+														content: block.code
+													};
+												}}
+											/>
+											{:else}
+												<!-- Normal message rendering (no artifact, no LangGraph) -->
+												<ContentRenderer
+													id={`${chatId}-${message.id}`}
+													messageId={message.id}
+													{history}
+													{selectedModels}
+													content={message.content}
+													sources={message.sources}
+													floatingButtons={message?.done &&
+														!readOnly &&
+														($settings?.showFloatingActionButtons ?? true)}
+													save={!readOnly}
+													preview={!readOnly}
+													{editCodeBlock}
+													{topPadding}
+													done={($settings?.chatFadeStreamingText ?? true)
+														? (message?.done ?? false)
+														: true}
+													{model}
+													onTaskClick={async (e) => {
+														console.log(e);
+													}}
+													onSourceClick={async (id, idx) => {
+														console.log(id, idx);
+
+														if (citationsElement) {
+															citationsElement?.showSourceModal(idx - 1);
+														}
+													}}
+													onAddMessages={({ modelId, parentId, messages }) => {
+														addMessages({ modelId, parentId, messages });
+													}}
+													onSave={({ raw, oldContent, newContent }) => {
+														history.messages[message.id].content = history.messages[
+															message.id
+														].content.replace(raw, raw.replace(oldContent, newContent));
+
+														updateChat();
+													}}
+												/>
+											{/if}
+										{/if}
+									{/if}
+
+									<!-- Streaming indicator: Shows while LangGraph is still processing -->
+									{#if !message.done && message.content && message.content.length > 0}
+										<div class="streaming-active-indicator flex items-center gap-2 mt-3 mb-1">
+											<div class="flex items-center gap-1.5">
+												<span class="streaming-dot"></span>
+												<span class="streaming-dot"></span>
+												<span class="streaming-dot"></span>
+											</div>
+											<span class="text-xs text-gray-500 dark:text-gray-400 animate-pulse">
+												Đang xử lý...
+											</span>
+										</div>
+									{/if}
+
+									<!-- HITL Action Panel: Shows when workflow is interrupted and waiting for user input -->
+									{#if isInterrupted && hitlData}
+										<HITLActionPanel
+											{hitlData}
+											threadId={hitlThreadId}
+											runId={hitlRunId}
+											on:hitlAction={(e) => handleHITLActionLocal(e.detail)}
+										/>
+									{/if}
 								{/if}
 
 								{#if message?.error}
@@ -815,6 +1519,18 @@
 
 								{#if message.code_executions}
 									<CodeExecutions codeExecutions={message.code_executions} />
+								{/if}
+
+								<!-- Artifacts Panel -->
+								{#if message.content && !message.error}
+									<ArtifactsPanel
+										messageContent={message.content}
+										visible={showArtifacts}
+										bind:this={artifactsPanel}
+										on:artifactsChanged={(e) => {
+											hasArtifactsDetected = e.detail.hasArtifacts;
+										}}
+									/>
 								{/if}
 							</div>
 						{/if}
@@ -984,6 +1700,69 @@
 										</svg>
 									</button>
 								</Tooltip>
+
+								<!-- Artifacts Toggle Button - Only show if artifacts detected -->
+								{#if hasArtifactsDetected}
+									<Tooltip content={$i18n.t('Show Artifacts')} placement="bottom">
+										<button
+											aria-label={$i18n.t('Show Artifacts')}
+											class="{isLastMessage || ($settings?.highContrastMode ?? false)
+												? 'visible'
+												: 'invisible group-hover:visible'} p-1.5 hover:bg-black/5 dark:hover:bg-white/5 rounded-lg dark:hover:text-white hover:text-black transition artifacts-toggle-btn"
+											on:click={() => {
+												artifactsPanel?.togglePanel();
+											}}
+										>
+											<svg
+												xmlns="http://www.w3.org/2000/svg"
+												fill="none"
+												viewBox="0 0 24 24"
+												stroke-width="2.3"
+												stroke="currentColor"
+												class="w-4 h-4"
+											>
+												<rect x="3" y="3" width="18" height="18" rx="2" stroke-width="2" />
+												<path d="M9 9L15 15" stroke-width="2" stroke-linecap="round" />
+												<path d="M15 9L9 15" stroke-width="2" stroke-linecap="round" />
+											</svg>
+										</button>
+									</Tooltip>
+								{/if}
+
+								<!-- N9 Workflow Tracker Button - Show for LangGraph pipeline responses -->
+								{#if isN9WorkflowMessage}
+									<Tooltip content={$i18n.t('View Workflow')} placement="bottom">
+										<button
+											aria-label={$i18n.t('View Workflow')}
+											class="{isLastMessage || ($settings?.highContrastMode ?? false)
+												? 'visible'
+												: 'invisible group-hover:visible'} p-1.5 hover:bg-black/5 dark:hover:bg-white/5 rounded-lg dark:hover:text-white hover:text-black transition workflow-toggle-btn"
+											on:click={() => {
+												// Use message.id as thread_id for workflow tracking
+												workflowTracker.setThreadId(chatId || message.id);
+												workflowTracker.open();
+											}}
+										>
+											<svg
+												xmlns="http://www.w3.org/2000/svg"
+												fill="none"
+												viewBox="0 0 24 24"
+												stroke-width="2"
+												stroke="currentColor"
+												class="w-4 h-4"
+											>
+												<!-- Workflow/Graph icon -->
+												<circle cx="5" cy="6" r="2" stroke-width="2" />
+												<circle cx="12" cy="12" r="2" stroke-width="2" />
+												<circle cx="19" cy="6" r="2" stroke-width="2" />
+												<circle cx="12" cy="18" r="2" stroke-width="2" />
+												<path d="M7 7L10 10" stroke-width="2" stroke-linecap="round" />
+												<path d="M14 10L17 7" stroke-width="2" stroke-linecap="round" />
+												<path d="M12 14L12 16" stroke-width="2" stroke-linecap="round" />
+											</svg>
+										</button>
+									</Tooltip>
+								{/if}
 
 								{#if $user?.role === 'admin' || ($user?.permissions?.chat?.tts ?? true)}
 									<Tooltip content={$i18n.t('Read Aloud')} placement="bottom">
@@ -1510,6 +2289,8 @@
 		</div>
 	</div>
 {/key}
+
+<!-- UnifiedFrameB is now rendered in Chat.svelte as a Pane for side-by-side layout -->
 
 <style>
 	.buttons::-webkit-scrollbar {

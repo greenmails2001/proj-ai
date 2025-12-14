@@ -7,6 +7,9 @@ export default {
 	content: ['./src/**/*.{html,js,svelte,ts}'],
 	theme: {
 		extend: {
+			screens: {
+				'3xl': '1920px' // 4K and ultra-wide monitors
+			},
 			colors: {
 				gray: {
 					50: 'var(--color-gray-50, #fafafa)',
@@ -33,6 +36,56 @@ export default {
 					700: '#a21caf',
 					800: '#86198f',
 					900: '#701a75'
+				},
+				claude: {
+					light: {
+						bg: {
+							primary: '#FFFFFF',
+							secondary: '#F8F7F5',
+							tertiary: '#F0EDE8',
+							accent: '#FFF9F0'
+						},
+						text: {
+							primary: '#1A1818',
+							secondary: '#5C5856',
+							tertiary: '#8B8785',
+							inverse: '#FFFFFF'
+						},
+						border: {
+							light: '#E8E4DF',
+							medium: '#D4CDC5',
+							dark: '#B8AFA5'
+						},
+						accent: {
+							primary: '#D97706',
+							secondary: '#EA580C',
+							tertiary: '#92400E'
+						}
+					},
+					dark: {
+						bg: {
+							primary: '#1A1818',
+							secondary: '#2B2725',
+							tertiary: '#3A3530',
+							accent: '#2D2419'
+						},
+						text: {
+							primary: '#F8F7F5',
+							secondary: '#C9C5C0',
+							tertiary: '#9B9590',
+							inverse: '#1A1818'
+						},
+						border: {
+							light: '#3A3530',
+							medium: '#4A443D',
+							dark: '#5C5451'
+						},
+						accent: {
+							primary: '#F59E0B',
+							secondary: '#FB923C',
+							tertiary: '#FBBF24'
+						}
+					}
 				}
 			},
 			typography: {

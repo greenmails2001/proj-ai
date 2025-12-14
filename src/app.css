@@ -1,4 +1,6 @@
-@reference "./tailwind.css";
+@import "./tailwind.css";
+@import "./lib/styles/themes/default.css";
+@import "./lib/styles/themes/claude.css";
 
 @font-face {
 	font-family: 'Inter';
@@ -299,7 +301,7 @@ input[type='number'] {
 }
 
 .codespan {
-	color: #d946ef;
+	color: var(--color-accent-primary, #1A1818);
 	border-width: 0px;
 	padding: 3px 8px;
 	font-size: 0.8em;
@@ -533,7 +535,7 @@ input[type='number'] {
 }
 
 .tiptap p code {
-	color: #d946ef;
+	color: var(--color-accent-primary, #1A1818);
 	border-width: 0px;
 	padding: 3px 8px;
 	font-size: 0.8em;

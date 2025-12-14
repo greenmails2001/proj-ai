@@ -57,7 +57,8 @@
 	const i18n = getContext('i18n');
 	const dispatch = createEventDispatcher();
 
-	import { Editor, Extension } from '@tiptap/core';
+	import { Editor, Extension, type Content } from '@tiptap/core';
+	import { Plugin, PluginKey } from '@tiptap/pm/state';
 	import StarterKit from '@tiptap/starter-kit';
 	import { TableKit } from '@tiptap/extension-table';
 	// NOTE: ListKit removed - StarterKit already includes BulletList, OrderedList, ListItem
@@ -106,6 +107,60 @@
 
 	// Create lowlight instance with common languages (js, ts, python, etc.)
 	const lowlight = createLowlight(common);
+
+	/**
+	 * Remove empty rows from tables in HTML content.
+	 * Empty row = all cells contain only whitespace, empty paragraphs, or br tags.
+	 */
+	function cleanEmptyTableRows(html: string): string {
+		if (!html || !html.includes('<table')) return html;
+
+		const parser = new DOMParser();
+		const doc = parser.parseFromString(html, 'text/html');
+		const tables = doc.querySelectorAll('table');
+
+		tables.forEach(table => {
+			const rows = table.querySelectorAll('tr');
+			rows.forEach(row => {
+				const cells = row.querySelectorAll('td, th');
+				let allEmpty = true;
+
+				cells.forEach(cell => {
+					// Get text content, strip whitespace
+					const text = cell.textContent?.trim() || '';
+					if (text.length > 0) {
+						allEmpty = false;
+					}
+				});
+
+				// Remove completely empty rows
+				if (allEmpty && cells.length > 0) {
+					row.remove();
+				}
+			});
+		});
+
+		return doc.body.innerHTML;
+	}
+
+	/**
+	 * Custom TipTap extension to clean empty table rows on paste
+	 */
+	const CleanTablePaste = Extension.create({
+		name: 'cleanTablePaste',
+		addProseMirrorPlugins() {
+			return [
+				new Plugin({
+					key: new PluginKey('cleanTablePaste'),
+					props: {
+						transformPastedHTML(html) {
+							return cleanEmptyTableRows(html);
+						}
+					}
+				})
+			];
+		}
+	});
 
 	const initEditor = () => {
 		if (!element) return;
@@ -165,7 +220,9 @@
 				ImageGallery,
 				ContentColumns,
 				ContentColumn,
-				ContentCard
+				ContentCard,
+				// Clean empty table rows on paste
+				CleanTablePaste
 			],
 			content: value ? marked.parse(value) : '',
 			editorProps: {
@@ -195,6 +252,10 @@
 		}
 	});
 
+	// Content size limit to prevent browser freeze (500KB)
+	const MAX_CONTENT_SIZE = 500 * 1024;
+	let contentTruncated = false;
+
 	// Update content when value changes externally - SYNC version to avoid async loop issues
 	$: if (editor && value !== undefined && !isSettingContent) {
 		// Skip if this is the same value we already set
@@ -207,9 +268,22 @@
 				// Empty content: set immediately
 				if (!value) {
 					editor.commands.setContent('');
+					contentTruncated = false;
 				} else {
-					// Parse markdown synchronously - marked is fast
-					const html = marked.parse(value) as string;
+					// Check content size - truncate if too large to prevent freeze
+					let contentToRender = value;
+					if (value.length > MAX_CONTENT_SIZE) {
+						contentToRender = value.substring(0, MAX_CONTENT_SIZE) + '\n\n---\n\n**⚠️ Content truncated** (showing first 500KB of ' + Math.round(value.length / 1024) + 'KB)';
+						contentTruncated = true;
+						console.warn('[TriliumPageEditor] Content truncated from', value.length, 'to', MAX_CONTENT_SIZE, 'bytes');
+					} else {
+						contentTruncated = false;
+					}
+
+					// Parse markdown synchronously - marked is fast for reasonable sizes
+					let html = marked.parse(contentToRender) as string;
+					// Clean empty table rows before rendering
+					html = cleanEmptyTableRows(html);
 					editor.commands.setContent(html);
 				}
 			} finally {
@@ -265,17 +339,31 @@
 		height: 0;
 	}
 
+	/* Table wrapper for horizontal scrolling */
+	:global(.trilium-page-editor .tableWrapper) {
+		overflow-x: auto;
+		margin: 1rem 0;
+		max-width: 100%;
+	}
+
 	:global(.trilium-page-editor .trilium-table) {
 		border-collapse: collapse;
-		margin: 1rem 0;
-		width: 100%;
+		width: auto;
+		min-width: 100%;
+		max-width: none;
+		table-layout: auto;
 	}
 
 	:global(.trilium-page-editor .trilium-table td,
 	.trilium-page-editor .trilium-table th) {
 		border: 1px solid var(--color-border-medium, #D4CDC5);
-		padding: 0.5rem;
-		min-width: 100px;
+		padding: 0.125rem 0.25rem;
+		min-width: 60px;
+		max-width: 300px;
+		word-wrap: break-word;
+		overflow-wrap: break-word;
+		font-size: 0.8125rem;
+		line-height: 1.15;
 	}
 
 	:global(.dark .trilium-page-editor .trilium-table td,
@@ -286,9 +374,100 @@
 	:global(.trilium-page-editor .trilium-table th) {
 		background-color: var(--color-bg-tertiary, #EBE7DE);
 		font-weight: 600;
+		white-space: nowrap;
 	}
 
 	:global(.dark .trilium-page-editor .trilium-table th) {
+		background-color: var(--color-bg-tertiary, #3A3530);
+	}
+
+	/* Compact table rows - force height reduction for ALL tables */
+	:global(.trilium-page-editor table tr),
+	:global(.trilium-page-editor .ProseMirror table tr) {
+		height: auto !important;
+	}
+
+	/* Universal table cell compact styling - with ProseMirror specificity */
+	:global(.trilium-page-editor table td),
+	:global(.trilium-page-editor table th),
+	:global(.trilium-page-editor .ProseMirror table td),
+	:global(.trilium-page-editor .ProseMirror table th),
+	:global(.ProseMirror table td),
+	:global(.ProseMirror table th) {
+		padding: 4px 6px !important;
+		font-size: 13px !important;
+		line-height: 1.2 !important;
+		vertical-align: middle !important;
+	}
+
+	/* ProseMirror paragraph inside table cells */
+	:global(.trilium-page-editor table td p),
+	:global(.trilium-page-editor table th p),
+	:global(.ProseMirror table td p),
+	:global(.ProseMirror table th p) {
+		margin: 0 !important;
+		padding: 0 !important;
+		line-height: 1.0 !important;
+	}
+
+	/* Scrollbar styling for table wrapper */
+	:global(.trilium-page-editor .tableWrapper::-webkit-scrollbar) {
+		height: 8px;
+	}
+
+	:global(.trilium-page-editor .tableWrapper::-webkit-scrollbar-track) {
+		background: var(--color-bg-secondary, #F5F2EB);
+		border-radius: 4px;
+	}
+
+	:global(.dark .trilium-page-editor .tableWrapper::-webkit-scrollbar-track) {
+		background: var(--color-bg-secondary, #2B2725);
+	}
+
+	:global(.trilium-page-editor .tableWrapper::-webkit-scrollbar-thumb) {
+		background: var(--color-border-medium, #D4CDC5);
+		border-radius: 4px;
+	}
+
+	:global(.dark .trilium-page-editor .tableWrapper::-webkit-scrollbar-thumb) {
+		background: var(--color-border-medium, #4A443D);
+	}
+
+	/* Regular HTML tables from markdown (not using TipTap TableKit) */
+	:global(.trilium-page-editor table:not(.trilium-table)) {
+		border-collapse: collapse;
+		width: auto;
+		min-width: 50%;
+		max-width: 100%;
+		margin: 1rem 0;
+		font-size: 0.875rem;
+		display: block;
+		overflow-x: auto;
+	}
+
+	:global(.trilium-page-editor table:not(.trilium-table) td,
+	.trilium-page-editor table:not(.trilium-table) th) {
+		border: 1px solid var(--color-border-medium, #D4CDC5);
+		padding: 0.125rem 0.25rem;
+		min-width: 60px;
+		max-width: 250px;
+		word-wrap: break-word;
+		overflow-wrap: break-word;
+		line-height: 1.15;
+	}
+
+	:global(.dark .trilium-page-editor table:not(.trilium-table) td,
+	.dark .trilium-page-editor table:not(.trilium-table) th) {
+		border-color: var(--color-border-medium, #4A443D);
+	}
+
+	:global(.trilium-page-editor table:not(.trilium-table) th) {
+		background-color: var(--color-bg-tertiary, #EBE7DE);
+		font-weight: 600;
+		white-space: nowrap;
+	}
+
+	:global(.dark .trilium-page-editor table:not(.trilium-table) th) {
 		background-color: var(--color-bg-tertiary, #3A3530);
 	}
 

@@ -31,8 +31,10 @@
 
 	const i18n = getContext('i18n');
 
-	// Custom logo state
-	let customLogo = '';
+	// Custom logo state - initialize from localStorage immediately to prevent flash of default logo
+	let customLogo = (typeof localStorage !== 'undefined')
+		? (localStorage.getItem('custom_logo_sidebar') || localStorage.getItem('custom_logo') || '')
+		: '';
 
 	import {
 		getChatList,
@@ -64,6 +66,7 @@
 	import Sidebar from '../icons/Sidebar.svelte';
 	import PinnedModelList from './Sidebar/PinnedModelList.svelte';
 	import Note from '../icons/Note.svelte';
+	import Notebook from '../icons/Notebook.svelte';
 	import { slide } from 'svelte/transition';
 
 	const BREAKPOINT = 768;
@@ -75,8 +78,14 @@
 
 	let selectedChatId = null;
 	let showPinnedChat = true;
+	let showStarredArtifacts = true;
+	let showPrompts = true;
 
 	let showCreateChannel = false;
+
+	// Artifacts and Prompts state
+	let starredArtifacts = [];
+	let savedPrompts = [];
 
 	// Pagination variables
 	let chatListLoading = false;
@@ -352,17 +361,77 @@
 		selectedChatId = null;
 	};
 
+	// Load starred artifacts from API
+	const loadStarredArtifacts = async () => {
+		try {
+			const response = await fetch('/api/v1/artifacts/starred/list', {
+				headers: {
+					Authorization: `Bearer ${localStorage.token}`
+				}
+			});
+			if (response.ok) {
+				starredArtifacts = await response.json();
+			}
+		} catch (error) {
+			console.error('Failed to load starred artifacts:', error);
+		}
+	};
+
+	// Load saved prompts from API
+	const loadSavedPrompts = async () => {
+		try {
+			const response = await fetch('/api/v1/prompts', {
+				headers: {
+					Authorization: `Bearer ${localStorage.token}`
+				}
+			});
+			if (response.ok) {
+				savedPrompts = await response.json();
+			}
+		} catch (error) {
+			console.error('Failed to load prompts:', error);
+		}
+	};
+
+	// Open artifact in artifacts panel
+	const openArtifact = (artifact) => {
+		// Dispatch event to open artifacts panel with this artifact
+		window.dispatchEvent(
+			new CustomEvent('open-artifact', {
+				detail: artifact
+			})
+		);
+	};
+
+	// Use prompt in chat input
+	const usePrompt = (prompt) => {
+		// Dispatch event to insert prompt into chat input
+		window.dispatchEvent(
+			new CustomEvent('use-prompt', {
+				detail: prompt
+			})
+		);
+	};
+
 	let unsubscribers = [];
 	onMount(async () => {
 		showPinnedChat = localStorage?.showPinnedChat ? localStorage.showPinnedChat === 'true' : true;
+		showStarredArtifacts = localStorage?.showStarredArtifacts
+			? localStorage.showStarredArtifacts === 'true'
+			: true;
+		showPrompts = localStorage?.showPrompts ? localStorage.showPrompts === 'true' : true;
+
+		// Load starred artifacts and prompts
+		await Promise.all([loadStarredArtifacts(), loadSavedPrompts()]);
 		await showSidebar.set(!$mobile ? localStorage.sidebar === 'true' : false);
 
-		// Load custom logo
-		customLogo = localStorage.getItem('custom_logo') || '';
+		// Load custom logo (prefer sidebar variant for better quality at 24px size)
+		customLogo = localStorage.getItem('custom_logo_sidebar') || localStorage.getItem('custom_logo') || '';
 
 		// Listen for logo updates
 		const handleLogoUpdate = (event) => {
-			customLogo = event.detail.logo || '';
+			// Prefer sidebar variant for better quality at 24px
+			customLogo = event.detail.sidebar || event.detail.logo || '';
 		};
 		window.addEventListener('logo-updated', handleLogoUpdate);
 
@@ -648,6 +717,31 @@
 					</div>
 				{/if}
 
+				<!-- TriliumNext Notebooks (hierarchical notes) -->
+				{#if $user?.role === 'admin' || ($user?.permissions?.features?.notes ?? true)}
+					<div class="">
+						<Tooltip content={$i18n.t('Notebooks')} placement="right">
+							<a
+								class=" cursor-pointer flex rounded-xl hover:bg-gray-100 dark:hover:bg-gray-850 transition group"
+								href="/trilium"
+								on:click={async (e) => {
+									e.stopImmediatePropagation();
+									e.preventDefault();
+
+									goto('/trilium');
+									itemClickHandler();
+								}}
+								draggable="false"
+								aria-label={$i18n.t('Notebooks')}
+							>
+								<div class=" self-center flex items-center justify-center size-9">
+									<Notebook className="size-4.5" />
+								</div>
+							</a>
+						</Tooltip>
+					</div>
+				{/if}
+
 				{#if $user?.role === 'admin' || $user?.permissions?.workspace?.models || $user?.permissions?.workspace?.knowledge || $user?.permissions?.workspace?.prompts || $user?.permissions?.workspace?.tools}
 					<div class="">
 						<Tooltip content={$i18n.t('Workspace')} placement="right">
@@ -851,6 +945,28 @@
 
 								<div class="flex self-center translate-y-[0.5px]">
 									<div class=" self-center text-sm font-primary">{$i18n.t('Notes')}</div>
+								</div>
+							</a>
+						</div>
+					{/if}
+
+					<!-- TriliumNext Notebooks (hierarchical notes) -->
+					{#if $user?.role === 'admin' || ($user?.permissions?.features?.notes ?? true)}
+						<div class="px-[7px] flex justify-center text-gray-800 dark:text-gray-200">
+							<a
+								id="sidebar-notebooks-button"
+								class="grow flex items-center space-x-3 rounded-2xl px-2.5 py-2 hover:bg-gray-100 dark:hover:bg-gray-900 transition"
+								href="/trilium"
+								on:click={itemClickHandler}
+								draggable="false"
+								aria-label={$i18n.t('Notebooks')}
+							>
+								<div class="self-center">
+									<Notebook className="size-4.5" strokeWidth="2" />
+								</div>
+
+								<div class="flex self-center translate-y-[0.5px]">
+									<div class=" self-center text-sm font-primary">{$i18n.t('Notebooks')}</div>
 								</div>
 							</a>
 						</div>
@@ -1127,6 +1243,92 @@
 							</div>
 						</div>
 					{/if}
+
+					<!-- Starred Artifacts Section -->
+					<div class="mb-1">
+						<div class="flex flex-col space-y-1 rounded-xl">
+							<Folder
+								buttonClassName=" text-gray-500"
+								bind:open={showStarredArtifacts}
+								on:change={(e) => {
+									localStorage.setItem('showStarredArtifacts', e.detail);
+								}}
+								name="⭐ {$i18n.t('Starred Artifacts')}"
+							>
+								<div
+									class="ml-3 pl-1 mt-[1px] flex flex-col overflow-y-auto scrollbar-hidden border-s border-gray-100 dark:border-gray-900 text-gray-900 dark:text-gray-200"
+								>
+									{#if starredArtifacts.length === 0}
+										<div class="text-xs text-gray-400 dark:text-gray-500 px-3 py-2">
+											{$i18n.t('No starred artifacts yet')}
+										</div>
+									{:else}
+										{#each starredArtifacts as artifact}
+											<button
+												class="w-full flex items-center gap-2 px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-850 rounded-lg transition text-left"
+												on:click={() => openArtifact(artifact)}
+											>
+												<span class="text-base">
+													{#if artifact.type === 'html'}
+														🌐
+													{:else if artifact.type === 'react'}
+														⚛️
+													{:else if artifact.type === 'diagram'}
+														📊
+													{:else if artifact.type === 'code'}
+														💻
+													{:else}
+														📄
+													{/if}
+												</span>
+												<span class="flex-1 text-sm truncate">{artifact.name}</span>
+												<span class="text-xs text-gray-400">
+													{new Date(artifact.created_at).toLocaleDateString()}
+												</span>
+											</button>
+										{/each}
+									{/if}
+								</div>
+							</Folder>
+						</div>
+					</div>
+
+					<!-- Prompts Section -->
+					<div class="mb-1">
+						<div class="flex flex-col space-y-1 rounded-xl">
+							<Folder
+								buttonClassName=" text-gray-500"
+								bind:open={showPrompts}
+								on:change={(e) => {
+									localStorage.setItem('showPrompts', e.detail);
+								}}
+								name="📋 {$i18n.t('Prompts')}"
+							>
+								<div
+									class="ml-3 pl-1 mt-[1px] flex flex-col overflow-y-auto scrollbar-hidden border-s border-gray-100 dark:border-gray-900 text-gray-900 dark:text-gray-200"
+								>
+									{#if savedPrompts.length === 0}
+										<div class="text-xs text-gray-400 dark:text-gray-500 px-3 py-2">
+											{$i18n.t('No saved prompts yet')}
+										</div>
+									{:else}
+										{#each savedPrompts as prompt}
+											<button
+												class="w-full flex items-center gap-2 px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-850 rounded-lg transition text-left"
+												on:click={() => usePrompt(prompt)}
+											>
+												<span class="text-base">💬</span>
+												<span class="flex-1 text-sm truncate">{prompt.name}</span>
+												<span class="text-xs text-gray-400">
+													{prompt.category || 'General'}
+												</span>
+											</button>
+										{/each}
+									{/if}
+								</div>
+							</Folder>
+						</div>
+					</div>
 
 					<div class=" flex-1 flex flex-col overflow-y-auto scrollbar-hidden">
 						<div class="pt-1.5">

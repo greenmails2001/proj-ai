@@ -9,6 +9,8 @@
 	import Collapsible from './Collapsible.svelte';
 	import Tooltip from './Tooltip.svelte';
 	import Plus from '../icons/Plus.svelte';
+	import FolderOpen from '../icons/FolderOpen.svelte';
+	import Document from '../icons/Document.svelte';
 
 	export let open = true;
 
@@ -142,7 +144,7 @@
 				id="sidebar-folder-button"
 				class=" w-full group rounded-xl relative flex items-center justify-between hover:bg-gray-100 dark:hover:bg-gray-900 transition {buttonClassName}"
 			>
-				<button class="w-full py-1.5 pl-2 flex items-center gap-1.5 text-xs font-medium">
+				<button class="w-full py-1.5 pl-2 flex items-center gap-1.5 text-sm font-primary">
 					{#if chevron}
 						<div class=" p-[1px]">
 							{#if open}
@@ -153,7 +155,13 @@
 						</div>
 					{/if}
 
-					<div class="translate-y-[0.5px] {chevron ? '' : 'pl-0.5'}">
+					<div class="translate-y-[0.5px] {chevron ? '' : 'pl-0.5'} flex items-center gap-1.5">
+						<!-- Icon based on name -->
+						{#if name.toLowerCase().includes('folder') || name.toLowerCase().includes('thư mục')}
+							<FolderOpen className="size-3.5 text-gray-500 dark:text-gray-400" strokeWidth="2" />
+						{:else if name.toLowerCase().includes('chat') || name.toLowerCase().includes('hội thoại')}
+							<Document className="size-3.5 text-gray-500 dark:text-gray-400" strokeWidth="2" />
+						{/if}
 						{name}
 					</div>
 				</button>

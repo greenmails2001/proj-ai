@@ -41,6 +41,20 @@
 	let highContrastMode = false;
 
 	let detectArtifacts = true;
+
+	// Claude-style Artifacts variables (Phase 1)
+	let enableArtifactLibrary = true;
+	let detectClaudeArtifacts = false;
+	let claudeArtifactRenderMode = 'both';
+	let showClaudeArtifactsPanel = true;
+	let enableClaudeHtmlArtifacts = true;
+	let enableClaudeDashboardArtifacts = true;
+	let enableClaudeMermaidArtifacts = true;
+	let showClaudeArtifactCodeToggle = true;
+	let enableClaudeArtifactDownload = true;
+	let enableClaudeArtifactFullscreen = false;
+	let enableClaudeArtifactVersioning = true;
+
 	let displayMultiModelResponsesInTabs = false;
 
 	let richTextInput = true;
@@ -187,6 +201,20 @@
 		highContrastMode = $settings?.highContrastMode ?? false;
 
 		detectArtifacts = $settings?.detectArtifacts ?? true;
+
+		// Claude-style Artifacts settings (Phase 1)
+		enableArtifactLibrary = $settings?.enableArtifactLibrary ?? true;
+		detectClaudeArtifacts = $settings?.detectClaudeArtifacts ?? false;
+		claudeArtifactRenderMode = $settings?.claudeArtifactRenderMode ?? 'both';
+		showClaudeArtifactsPanel = $settings?.showClaudeArtifactsPanel ?? true;
+		enableClaudeHtmlArtifacts = $settings?.enableClaudeHtmlArtifacts ?? true;
+		enableClaudeDashboardArtifacts = $settings?.enableClaudeDashboardArtifacts ?? true;
+		enableClaudeMermaidArtifacts = $settings?.enableClaudeMermaidArtifacts ?? true;
+		showClaudeArtifactCodeToggle = $settings?.showClaudeArtifactCodeToggle ?? true;
+		enableClaudeArtifactDownload = $settings?.enableClaudeArtifactDownload ?? true;
+		enableClaudeArtifactFullscreen = $settings?.enableClaudeArtifactFullscreen ?? false;
+		enableClaudeArtifactVersioning = $settings?.enableClaudeArtifactVersioning ?? true;
+
 		responseAutoCopy = $settings?.responseAutoCopy ?? false;
 
 		showUsername = $settings?.showUsername ?? false;
@@ -1078,64 +1106,276 @@
 				</div>
 			</div>
 
-			<div class=" my-2 text-sm font-medium">{$i18n.t('Artifacts')}</div>
+		<!-- ======================================= -->
+		<!-- SECTION 1: Snippet Library (WebUI Built-in) -->
+		<!-- ======================================= -->
+		<div class=" my-2 text-sm font-medium">{$i18n.t('Snippet Library')}</div>
 
-			<div>
-				<div class=" py-0.5 flex w-full justify-between">
-					<div id="detect-artifacts-label" class=" self-center text-xs">
-						{$i18n.t('Detect Artifacts Automatically')}
-					</div>
-
-					<div class="flex items-center gap-2 p-1">
-						<Switch
-							ariaLabelledbyId="detect-artifacts-label"
-							tooltip={true}
-							bind:state={detectArtifacts}
-							on:change={() => {
-								saveSettings({ detectArtifacts });
-							}}
-						/>
-					</div>
+		<div>
+			<div class=" py-0.5 flex w-full justify-between">
+				<div id="enable-artifact-library-label" class=" self-center text-xs">
+					{$i18n.t('Enable Artifact Library')}
 				</div>
+				<Switch
+					ariaLabelledbyId="enable-artifact-library-label"
+					bind:state={enableArtifactLibrary}
+					on:change={() => {
+						saveSettings({
+							enableArtifactLibrary
+						});
+					}}
+				/>
 			</div>
+		</div>
 
-			<div>
-				<div class=" py-0.5 flex w-full justify-between">
-					<div id="iframe-sandbox-allow-same-origin-label" class=" self-center text-xs">
-						{$i18n.t('iframe Sandbox Allow Same Origin')}
-					</div>
+		<div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+			Database-stored code snippets and templates with RBAC permissions (WebUI built-in feature)
+		</div>
 
-					<div class="flex items-center gap-2 p-1">
-						<Switch
-							ariaLabelledbyId="iframe-sandbox-allow-same-origin-label"
-							tooltip={true}
-							bind:state={iframeSandboxAllowSameOrigin}
-							on:change={() => {
-								saveSettings({ iframeSandboxAllowSameOrigin });
-							}}
-						/>
-					</div>
+		<!-- ======================================= -->
+		<!-- SECTION 2: Claude-style Artifacts -->
+		<!-- ======================================= -->
+		<div class=" my-3 text-sm font-medium border-t border-gray-200 dark:border-gray-700 pt-3">
+			{$i18n.t('Claude-style Artifacts')}
+		</div>
+
+		<div>
+			<div class=" py-0.5 flex w-full justify-between">
+				<div id="detect-claude-artifacts-label" class=" self-center text-xs">
+					{$i18n.t('Detect Claude Artifacts Automatically')}
 				</div>
+				<Switch
+					ariaLabelledbyId="detect-claude-artifacts-label"
+					bind:state={detectClaudeArtifacts}
+					on:change={() => {
+						saveSettings({ detectClaudeArtifacts });
+					}}
+				/>
 			</div>
+		</div>
 
-			<div>
-				<div class=" py-0.5 flex w-full justify-between">
-					<div id="iframe-sandbox-allow-forms-label" class=" self-center text-xs">
-						{$i18n.t('iframe Sandbox Allow Forms')}
-					</div>
+		<div class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-2">
+			Parse :::artifact directives from LLM output (Claude.ai-style)
+		</div>
 
-					<div class="flex items-center gap-2 p-1">
-						<Switch
-							ariaLabelledbyId="iframe-sandbox-allow-forms-label"
-							tooltip={true}
-							bind:state={iframeSandboxAllowForms}
-							on:change={() => {
-								saveSettings({ iframeSandboxAllowForms });
-							}}
-						/>
-					</div>
+		<!-- Claude Artifact Render Mode -->
+		<div class="mb-2">
+			<div class="text-xs mb-1.5">{$i18n.t('Claude Artifact Render Mode')}</div>
+			<select
+				class="w-full rounded-lg px-3 py-2 text-xs bg-gray-50 dark:bg-gray-900
+					   border border-gray-300 dark:border-gray-700 focus:ring-2
+					   focus:ring-blue-500"
+				bind:value={claudeArtifactRenderMode}
+				on:change={() => {
+					saveSettings({ claudeArtifactRenderMode });
+				}}
+			>
+				<option value="auto">Auto (detect code blocks)</option>
+				<option value="directive">Directive only (:::artifact)</option>
+				<option value="both">Both (auto + directive)</option>
+			</select>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+				'auto' = detect HTML/Mermaid, 'directive' = :::artifact only, 'both' = combine
+			</div>
+		</div>
+
+		<!-- Show Claude Artifacts Panel -->
+		<div class="mb-2">
+			<div class=" py-0.5 flex w-full justify-between">
+				<div id="show-claude-artifacts-panel-label" class=" self-center text-xs">
+					{$i18n.t('Show Claude Artifacts Panel')}
 				</div>
+				<Switch
+					ariaLabelledbyId="show-claude-artifacts-panel-label"
+					bind:state={showClaudeArtifactsPanel}
+					on:change={() => {
+						saveSettings({ showClaudeArtifactsPanel });
+					}}
+				/>
 			</div>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+				Show artifacts in right-side panel
+			</div>
+		</div>
+
+		<!-- Enable Claude HTML Artifacts -->
+		<div class="mb-2">
+			<div class=" py-0.5 flex w-full justify-between">
+				<div id="enable-claude-html-artifacts-label" class=" self-center text-xs">
+					{$i18n.t('Enable Claude HTML Artifacts')}
+				</div>
+				<Switch
+					ariaLabelledbyId="enable-claude-html-artifacts-label"
+					bind:state={enableClaudeHtmlArtifacts}
+					on:change={() => {
+						saveSettings({ enableClaudeHtmlArtifacts });
+					}}
+				/>
+			</div>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+				Render type="text/html" artifacts
+			</div>
+		</div>
+
+		<!-- Enable Claude Dashboard Artifacts -->
+		<div class="mb-2">
+			<div class=" py-0.5 flex w-full justify-between">
+				<div id="enable-claude-dashboard-artifacts-label" class=" self-center text-xs">
+					{$i18n.t('Enable Claude Dashboard Artifacts')}
+				</div>
+				<Switch
+					ariaLabelledbyId="enable-claude-dashboard-artifacts-label"
+					bind:state={enableClaudeDashboardArtifacts}
+					on:change={() => {
+						saveSettings({ enableClaudeDashboardArtifacts });
+					}}
+				/>
+			</div>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+				Render type="application/vnd.svelte.dashboard" (Chart.js)
+			</div>
+		</div>
+
+		<!-- Enable Claude Mermaid Artifacts -->
+		<div class="mb-2">
+			<div class=" py-0.5 flex w-full justify-between">
+				<div id="enable-claude-mermaid-artifacts-label" class=" self-center text-xs">
+					{$i18n.t('Enable Claude Mermaid Artifacts')}
+				</div>
+				<Switch
+					ariaLabelledbyId="enable-claude-mermaid-artifacts-label"
+					bind:state={enableClaudeMermaidArtifacts}
+					on:change={() => {
+						saveSettings({ enableClaudeMermaidArtifacts });
+					}}
+				/>
+			</div>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+				Render type="text/mermaid" artifacts (diagrams)
+			</div>
+		</div>
+
+		<!-- ======================================= -->
+		<!-- SECTION 3: Advanced Rendering Options -->
+		<!-- ======================================= -->
+		<div class=" my-3 text-sm font-medium border-t border-gray-200 dark:border-gray-700 pt-3">
+			{$i18n.t('Advanced Rendering Options')}
+		</div>
+
+		<!-- Show Claude Artifact Code Toggle -->
+		<div class="mb-2">
+			<div class=" py-0.5 flex w-full justify-between">
+				<div id="show-claude-artifact-code-toggle-label" class=" self-center text-xs">
+					{$i18n.t('Show Claude Artifact Code Toggle')}
+				</div>
+				<Switch
+					ariaLabelledbyId="show-claude-artifact-code-toggle-label"
+					bind:state={showClaudeArtifactCodeToggle}
+					on:change={() => {
+						saveSettings({ showClaudeArtifactCodeToggle });
+					}}
+				/>
+			</div>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+				Show Preview/Code toggle button
+			</div>
+		</div>
+
+		<!-- Enable Claude Artifact Download -->
+		<div class="mb-2">
+			<div class=" py-0.5 flex w-full justify-between">
+				<div id="enable-claude-artifact-download-label" class=" self-center text-xs">
+					{$i18n.t('Enable Claude Artifact Download')}
+				</div>
+				<Switch
+					ariaLabelledbyId="enable-claude-artifact-download-label"
+					bind:state={enableClaudeArtifactDownload}
+					on:change={() => {
+						saveSettings({ enableClaudeArtifactDownload });
+					}}
+				/>
+			</div>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+				Show Download button
+			</div>
+		</div>
+
+		<!-- Enable Claude Artifact Fullscreen -->
+		<div class="mb-2">
+			<div class=" py-0.5 flex w-full justify-between">
+				<div id="enable-claude-artifact-fullscreen-label" class=" self-center text-xs">
+					{$i18n.t('Enable Claude Artifact Fullscreen')}
+				</div>
+				<Switch
+					ariaLabelledbyId="enable-claude-artifact-fullscreen-label"
+					bind:state={enableClaudeArtifactFullscreen}
+					on:change={() => {
+						saveSettings({ enableClaudeArtifactFullscreen });
+					}}
+				/>
+			</div>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+				Show Fullscreen button for artifact preview
+			</div>
+		</div>
+
+		<!-- Enable Claude Artifact Versioning -->
+		<div class="mb-2">
+			<div class=" py-0.5 flex w-full justify-between">
+				<div id="enable-claude-artifact-versioning-label" class=" self-center text-xs">
+					{$i18n.t('Enable Claude Artifact Versioning')}
+				</div>
+				<Switch
+					ariaLabelledbyId="enable-claude-artifact-versioning-label"
+					bind:state={enableClaudeArtifactVersioning}
+					on:change={() => {
+						saveSettings({ enableClaudeArtifactVersioning });
+					}}
+				/>
+			</div>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+				Track versions ("Version X of Y")
+			</div>
+		</div>
+
+		<!-- iframe Sandbox Allow Same Origin -->
+		<div class="mb-2">
+			<div class=" py-0.5 flex w-full justify-between">
+				<div id="enable-artifacts-iframe-sandbox-allow-same-origin-label" class=" self-center text-xs">
+					{$i18n.t('iframe Sandbox Allow Same Origin')}
+				</div>
+				<Switch
+					ariaLabelledbyId="enable-artifacts-iframe-sandbox-allow-same-origin-label"
+					bind:state={iframeSandboxAllowSameOrigin}
+					on:change={() => {
+						saveSettings({ iframeSandboxAllowSameOrigin });
+					}}
+				/>
+			</div>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+				⚠️ Security: Allow same-origin access (use with caution)
+			</div>
+		</div>
+
+		<!-- iframe Sandbox Allow Forms -->
+		<div class="mb-2">
+			<div class=" py-0.5 flex w-full justify-between">
+				<div id="enable-artifacts-iframe-sandbox-allow-forms-label" class=" self-center text-xs">
+					{$i18n.t('iframe Sandbox Allow Forms')}
+				</div>
+				<Switch
+					ariaLabelledbyId="enable-artifacts-iframe-sandbox-allow-forms-label"
+					bind:state={iframeSandboxAllowForms}
+					on:change={() => {
+						saveSettings({ iframeSandboxAllowForms });
+					}}
+				/>
+			</div>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+				⚠️ Security: Allow forms in iframe (use with caution)
+			</div>
+		</div>
+
 
 			<div class=" my-2 text-sm font-medium">{$i18n.t('Voice')}</div>
 

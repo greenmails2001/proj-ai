@@ -121,6 +121,39 @@
 								{$i18n.t('Tools')}
 							</a>
 						{/if}
+
+						{#if $user?.role === 'admin'}
+							<a
+								class="min-w-fit p-1.5 {$page.url.pathname.includes('/workspace/rag')
+									? ''
+									: 'text-gray-300 dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'} transition"
+								href="/workspace/rag"
+							>
+								{$i18n.t('RAG Documents')}
+							</a>
+						{/if}
+
+						{#if $user?.role === 'admin'}
+							<a
+								class="min-w-fit p-1.5 {$page.url.pathname.includes('/workspace/ragflow')
+									? ''
+									: 'text-gray-300 dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'} transition"
+								href="/workspace/ragflow"
+							>
+								{$i18n.t('RAGFlow')}
+							</a>
+						{/if}
+
+						<!-- HbcAI Enterprise Dashboards -->
+						<a
+							class="min-w-fit p-1.5 flex items-center gap-1 {$page.url.pathname.includes('/workspace/dashboards')
+								? ''
+								: 'text-gray-300 dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'} transition"
+							href="/workspace/dashboards"
+						>
+							<span>📊</span>
+							{$i18n.t('Dashboards')}
+						</a>
 					</div>
 				</div>
 

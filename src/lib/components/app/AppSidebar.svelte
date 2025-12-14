@@ -6,11 +6,17 @@
 	let selected = '';
 </script>
 
-<div class="min-w-[4.5rem] bg-gray-50 dark:bg-gray-950 flex gap-2.5 flex-col pt-8">
+<div
+	class="min-w-[4.5rem] flex gap-2.5 flex-col pt-8"
+	style="background-color: var(--color-sidebar-bg, rgb(249, 250, 251));"
+>
 	<div class="flex justify-center relative">
 		{#if selected === 'home'}
 			<div class="absolute top-0 left-0 flex h-full">
-				<div class="my-auto rounded-r-lg w-1 h-8 bg-black dark:bg-white"></div>
+				<div
+					class="my-auto rounded-r-lg w-1 h-8"
+					style="background-color: var(--color-accent-primary, #1A1818);"
+				></div>
 			</div>
 		{/if}
 
@@ -35,12 +41,18 @@
 		</Tooltip>
 	</div>
 
-	<div class=" -mt-1 border-[1.5px] border-gray-100 dark:border-gray-900 mx-4"></div>
+	<div
+		class="-mt-1 border-[1.5px] mx-4"
+		style="border-color: var(--color-border-light, rgb(229, 231, 235));"
+	></div>
 
 	<div class="flex justify-center relative group">
 		{#if selected === ''}
 			<div class="absolute top-0 left-0 flex h-full">
-				<div class="my-auto rounded-r-lg w-1 h-8 bg-black dark:bg-white"></div>
+				<div
+					class="my-auto rounded-r-lg w-1 h-8"
+					style="background-color: var(--color-accent-primary, #1A1818);"
+				></div>
 			</div>
 		{/if}
 		<button

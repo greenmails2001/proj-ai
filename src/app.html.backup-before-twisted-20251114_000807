@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/png" href="/static/favicon.png" crossorigin="use-credentials" />
+		<link
+			rel="icon"
+			type="image/png"
+			href="/static/favicon-96x96.png"
+			sizes="96x96"
+			crossorigin="use-credentials"
+		/>
+		<link
+			rel="icon"
+			type="image/svg+xml"
+			href="/static/favicon.svg"
+			crossorigin="use-credentials"
+		/>
+		<link rel="shortcut icon" href="/static/favicon.ico" crossorigin="use-credentials" />
+		<link
+			rel="apple-touch-icon"
+			sizes="180x180"
+			href="/static/apple-touch-icon.png"
+			crossorigin="use-credentials"
+		/>
+		<link
+			rel="manifest"
+			href="/manifest.json"
+			crossorigin="use-credentials"
+			crossorigin="use-credentials"
+		/>
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
+		/>
+		<meta name="theme-color" content="#171717" />
+		<meta name="robots" content="noindex,nofollow" />
+
+		<script src="/static/loader.js" defer crossorigin="use-credentials"></script>
+		<link rel="stylesheet" href="/static/custom.css" crossorigin="use-credentials" />
+
+		<script>
+			function resizeIframe(obj) {
+				obj.style.height = obj.contentWindow.document.documentElement.scrollHeight + 'px';
+			}
+		</script>
+
+		<script>
+			// On page load or when changing themes, best to add inline in `head` to avoid FOUC
+			(() => {
+				const metaThemeColorTag = document.querySelector('meta[name="theme-color"]');
+				const prefersDarkTheme = window.matchMedia('(prefers-color-scheme: dark)').matches;
+
+				if (!localStorage?.theme) {
+					localStorage.theme = 'system';
+				}
+
+				// Apply theme style (default or claude)
+				// Read from localStorage - don't set default if not exists yet (let component handle it)
+				const savedThemeStyle = localStorage.getItem('themeStyle');
+				const themeStyleToUse = savedThemeStyle || 'default';
+
+				// Remove previous theme style classes
+				document.body.classList.remove('theme-default', 'theme-claude');
+				document.body.classList.add(`theme-${themeStyleToUse}`);
+
+				// Remove previous theme style classes
+				// document.body.classList.remove('theme-default', 'theme-claude');
+				// document.body.classList.add('theme-claude');
+
+				if (localStorage.theme === 'system') {
+					document.documentElement.classList.add(prefersDarkTheme ? 'dark' : 'light');
+					metaThemeColorTag.setAttribute('content', prefersDarkTheme ? '#171717' : '#ffffff');
+				} else if (localStorage.theme === 'oled-dark') {
+					document.documentElement.style.setProperty('--color-gray-800', '#101010');
+					document.documentElement.style.setProperty('--color-gray-850', '#050505');
+					document.documentElement.style.setProperty('--color-gray-900', '#000000');
+					document.documentElement.style.setProperty('--color-gray-950', '#000000');
+					document.documentElement.classList.add('dark');
+					metaThemeColorTag.setAttribute('content', '#000000');
+				} else if (localStorage.theme === 'light') {
+					document.documentElement.classList.add('light');
+					metaThemeColorTag.setAttribute('content', '#ffffff');
+				} else if (localStorage.theme === 'her') {
+					document.documentElement.classList.add('her');
+					metaThemeColorTag.setAttribute('content', '#983724');
+				} else {
+					document.documentElement.classList.add('dark');
+					metaThemeColorTag.setAttribute('content', '#171717');
+				}
+
+				window.matchMedia('(prefers-color-scheme: dark)').addListener((e) => {
+					if (localStorage.theme === 'system') {
+						if (e.matches) {
+							document.documentElement.classList.add('dark');
+							document.documentElement.classList.remove('light');
+							metaThemeColorTag.setAttribute('content', '#171717');
+						} else {
+							document.documentElement.classList.add('light');
+							document.documentElement.classList.remove('dark');
+							metaThemeColorTag.setAttribute('content', '#ffffff');
+						}
+					}
+				});
+
+				// Apply custom logo/favicon if set (prefer optimized variants for better quality)
+				const customFavicon = localStorage.getItem('custom_logo_favicon');
+				const customLogo = localStorage.getItem('custom_logo');
+				const customSplash = localStorage.getItem('custom_logo_splash');
+
+				const faviconToUse = customFavicon || customLogo;
+				const splashToUse = customSplash || customLogo;
+
+				console.log('[Logo Debug] Custom favicon from localStorage:', faviconToUse ? 'Found' : 'Not found');
+				console.log('[Logo Debug] Custom splash from localStorage:', splashToUse ? 'Found' : 'Not found');
+
+				if (faviconToUse) {
+					// Update all favicon links with optimized 32x32 variant
+					const faviconLinks = document.querySelectorAll('link[rel*="icon"]');
+					console.log('[Logo Debug] Updating', faviconLinks.length, 'favicon links');
+					faviconLinks.forEach(link => {
+						link.href = faviconToUse;
+					});
+				}
+
+				const isDarkMode = document.documentElement.classList.contains('dark');
+
+				// Set splash logo source immediately (don't wait for DOMContentLoaded)
+				// If logo was uploaded, it's already in localStorage and we can use it right away
+				if (splashToUse && !document.documentElement.classList.contains('her')) {
+					// Create a style tag to inject the logo as background
+					const style = document.createElement('style');
+					style.textContent = `
+						.splash-logo {
+							content: url('${splashToUse}') !important;
+						}
+					`;
+					document.head.appendChild(style);
+					console.log('[Logo Debug] Injected custom splash logo via CSS');
+				}
+
+				// Backup method: Set via DOM when ready
+				document.addEventListener('DOMContentLoaded', function () {
+					const splashLogo = document.getElementById('splash-logo');
+
+					if (document.documentElement.classList.contains('her')) {
+						return;
+					}
+
+					// Update splash logo with custom logo if available
+					if (splashLogo && splashToUse) {
+						splashLogo.src = splashToUse;
+						console.log('[Logo Debug] Splash logo updated to custom logo via DOM');
+					}
+				});
+			})();
+		</script>
+
+		<title>Open WebUI</title>
+
+		%sveltekit.head%
+	</head>
+
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">%sveltekit.body%</div>
+
+		<div
+			id="splash-screen"
+			style="position: fixed; z-index: 100; top: 0; left: 0; width: 100%; height: 100%"
+		>
+			<style type="text/css" nonce="">
+				html {
+					overflow-y: scroll !important;
+				}
+			</style>
+
+			<!-- Ghost-style pulsing waves loading animation -->
+			<div class="splash-container">
+				<div class="wave-container">
+					<!-- Logo in center (will be replaced by custom logo from localStorage) -->
+					<img
+						id="splash-logo"
+						src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3C/svg%3E"
+						alt="Loading..."
+						class="splash-logo"
+					/>
+
+					<!-- Multiple silk threads creating organic wave rings -->
+					<svg class="wave-svg" viewBox="0 0 200 200">
+						<!-- Layer 1: Multiple fine silk threads (innermost) -->
+						<circle class="silk-thread silk-layer-1 silk-thread-1" cx="100" cy="100" r="35" />
+						<circle class="silk-thread silk-layer-1 silk-thread-2" cx="100" cy="100" r="38" />
+						<circle class="silk-thread silk-layer-1 silk-thread-3" cx="100" cy="100" r="42" />
+
+						<!-- Layer 2: Middle silk threads -->
+						<circle class="silk-thread silk-layer-2 silk-thread-1" cx="100" cy="100" r="52" />
+						<circle class="silk-thread silk-layer-2 silk-thread-2" cx="100" cy="100" r="56" />
+						<circle class="silk-thread silk-layer-2 silk-thread-3" cx="100" cy="100" r="60" />
+						<circle class="silk-thread silk-layer-2 silk-thread-4" cx="100" cy="100" r="64" />
+
+						<!-- Layer 3: Outer silk threads -->
+						<circle class="silk-thread silk-layer-3 silk-thread-1" cx="100" cy="100" r="72" />
+						<circle class="silk-thread silk-layer-3 silk-thread-2" cx="100" cy="100" r="76" />
+						<circle class="silk-thread silk-layer-3 silk-thread-3" cx="100" cy="100" r="80" />
+						<circle class="silk-thread silk-layer-3 silk-thread-4" cx="100" cy="100" r="84" />
+						<circle class="silk-thread silk-layer-3 silk-thread-5" cx="100" cy="100" r="88" />
+					</svg>
+				</div>
+			</div>
+
+			<!-- Legacy "her" theme support (hidden by default) -->
+			<div id="legacy-splash" style="display: none;">
+				<div
+					style="
+						position: absolute;
+						top: 33%;
+						left: 50%;
+						width: 24rem;
+						transform: translateX(-50%);
+						display: flex;
+						flex-direction: column;
+						align-items: center;
+					"
+				>
+					<img
+						id="logo-her"
+						style="width: auto; height: 13rem"
+						src="/static/splash.png"
+						class="animate-pulse-fast"
+					/>
+
+					<div style="position: relative; width: 24rem; margin-top: 0.5rem">
+						<div
+							id="progress-background"
+							style="
+								position: absolute;
+								width: 100%;
+								height: 0.75rem;
+								border-radius: 9999px;
+								background-color: #fafafa9a;
+							"
+						></div>
+
+						<div
+							id="progress-bar"
+							style="
+								position: absolute;
+								width: 0%;
+								height: 0.75rem;
+								border-radius: 9999px;
+								background-color: #fff;
+							"
+							class="bg-white"
+						></div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</body>
+</html>
+
+<style type="text/css" nonce="">
+	html {
+		overflow-y: hidden !important;
+		overscroll-behavior-y: none;
+	}
+
+	#splash-screen {
+		background: #fff;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	html.dark #splash-screen {
+		background: #1A1818;
+	}
+
+	/* ========================================
+	   GHOST-STYLE PULSING WAVES ANIMATION
+	   ======================================== */
+
+	.splash-container {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		height: 100%;
+	}
+
+	.wave-container {
+		position: relative;
+		width: 200px;
+		height: 200px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	/* SVG container for organic rings */
+	.wave-svg {
+		position: absolute;
+		width: 100%;
+		height: 100%;
+		top: 0;
+		left: 0;
+		pointer-events: none;
+	}
+
+	/* Logo in center (with 3D depth effect) */
+	.splash-logo {
+		position: relative;
+		width: 80px;
+		height: 80px;
+		object-fit: contain;
+		z-index: 10;
+		animation: logo-float 2s ease-in-out infinite;
+		filter: drop-shadow(0 4px 12px rgba(0, 102, 204, 0.3));
+	}
+
+	html.dark .splash-logo {
+		filter: drop-shadow(0 4px 16px rgba(51, 153, 255, 0.4));
+	}
+
+	/* Silk ribbon bands - thick ribbons with gradient surface */
+	.silk-thread {
+		fill: none;
+		stroke: url(#silk-gradient);  /* Use gradient for 3D depth */
+		stroke-width: 8;  /* Thick ribbon band */
+		opacity: 0;
+		stroke-dasharray: 20 8 35 12 15 10 40 8;  /* Irregular ribbon segments */
+		stroke-linecap: round;
+	}
+
+	/* Layer 1: Innermost ribbons - brightest, most visible */
+	.silk-layer-1 {
+		animation: silk-ribbon-wave-1 3.5s ease-in-out infinite;
+	}
+
+	.silk-layer-1.silk-thread-1 {
+		animation-delay: 0s;
+		stroke-width: 10;
+	}
+
+	.silk-layer-1.silk-thread-2 {
+		animation-delay: 0.3s;
+		stroke-width: 9;
+	}
+
+	.silk-layer-1.silk-thread-3 {
+		animation-delay: 0.6s;
+		stroke-width: 8;
+	}
+
+	/* Layer 2: Middle ribbons - medium depth */
+	.silk-layer-2 {
+		animation: silk-ribbon-wave-2 3.8s ease-in-out infinite;
+	}
+
+	.silk-layer-2.silk-thread-1 {
+		animation-delay: 0s;
+		stroke-width: 7;
+	}
+
+	.silk-layer-2.silk-thread-2 {
+		animation-delay: 0.35s;
+		stroke-width: 6.5;
+	}
+
+	.silk-layer-2.silk-thread-3 {
+		animation-delay: 0.7s;
+		stroke-width: 6;
+	}
+
+	.silk-layer-2.silk-thread-4 {
+		animation-delay: 1.05s;
+		stroke-width: 5.5;
+	}
+
+	/* Layer 3: Outer ribbons - soft and distant */
+	.silk-layer-3 {
+		animation: silk-ribbon-wave-3 4.2s ease-in-out infinite;
+	}
+
+	.silk-layer-3.silk-thread-1 {
+		animation-delay: 0s;
+		stroke-width: 5;
+	}
+
+	.silk-layer-3.silk-thread-2 {
+		animation-delay: 0.4s;
+		stroke-width: 4.5;
+	}
+
+	.silk-layer-3.silk-thread-3 {
+		animation-delay: 0.8s;
+		stroke-width: 4;
+	}
+
+	.silk-layer-3.silk-thread-4 {
+		animation-delay: 1.2s;
+		stroke-width: 3.5;
+	}
+
+	.silk-layer-3.silk-thread-5 {
+		animation-delay: 1.6s;
+		stroke-width: 3;
+	}
+
+	/* Layer 1 Animation: 3D oscillation (expand/contract + rotate + sway) */
+	@keyframes silk-ribbon-wave-1 {
+		0% {
+			r: 30;
+			opacity: 0;
+			stroke-width: 10;
+			filter: drop-shadow(0 0 4px rgba(0, 102, 204, 0))
+			        drop-shadow(0 2px 8px rgba(0, 102, 204, 0));
+			transform: scale(1) rotate(0deg);
+		}
+		15% {
+			opacity: 0.9;
+			stroke-width: 12;
+			filter: drop-shadow(0 0 12px rgba(0, 102, 204, 0.7))
+			        drop-shadow(0 4px 16px rgba(0, 102, 204, 0.4));
+			transform: scale(1.05) rotate(3deg);
+		}
+		35% {
+			opacity: 0.75;
+			stroke-width: 11;
+			filter: drop-shadow(0 0 10px rgba(0, 102, 204, 0.6))
+			        drop-shadow(0 3px 14px rgba(0, 102, 204, 0.3));
+			transform: scale(1.1) rotate(-2deg);
+		}
+		60% {
+			opacity: 0.5;
+			stroke-width: 9;
+			filter: drop-shadow(0 0 8px rgba(0, 102, 204, 0.4))
+			        drop-shadow(0 2px 10px rgba(0, 102, 204, 0.2));
+			transform: scale(1.15) rotate(1deg);
+		}
+		100% {
+			r: 110;
+			opacity: 0;
+			stroke-width: 7;
+			filter: drop-shadow(0 0 0 rgba(0, 102, 204, 0));
+			transform: scale(1.2) rotate(0deg);
+		}
+	}
+
+	/* Layer 2 Animation: Medium 3D wave with sway */
+	@keyframes silk-ribbon-wave-2 {
+		0% {
+			r: 35;
+			opacity: 0;
+			stroke-width: 7;
+			filter: drop-shadow(0 0 3px rgba(0, 102, 204, 0))
+			        drop-shadow(0 2px 6px rgba(0, 102, 204, 0));
+			transform: scale(1) rotate(0deg);
+		}
+		18% {
+			opacity: 0.75;
+			stroke-width: 8;
+			filter: drop-shadow(0 0 10px rgba(0, 102, 204, 0.6))
+			        drop-shadow(0 3px 12px rgba(0, 102, 204, 0.3));
+			transform: scale(1.08) rotate(-3deg);
+		}
+		40% {
+			opacity: 0.6;
+			stroke-width: 7.5;
+			filter: drop-shadow(0 0 8px rgba(0, 102, 204, 0.5))
+			        drop-shadow(0 2px 10px rgba(0, 102, 204, 0.25));
+			transform: scale(1.13) rotate(2deg);
+		}
+		65% {
+			opacity: 0.4;
+			stroke-width: 6;
+			filter: drop-shadow(0 0 6px rgba(0, 102, 204, 0.3))
+			        drop-shadow(0 1px 8px rgba(0, 102, 204, 0.15));
+			transform: scale(1.18) rotate(-1deg);
+		}
+		100% {
+			r: 120;
+			opacity: 0;
+			stroke-width: 5;
+			filter: drop-shadow(0 0 0 rgba(0, 102, 204, 0));
+			transform: scale(1.25) rotate(0deg);
+		}
+	}
+
+	/* Layer 3 Animation: Soft 3D ripple with gentle sway */
+	@keyframes silk-ribbon-wave-3 {
+		0% {
+			r: 40;
+			opacity: 0;
+			stroke-width: 5;
+			filter: drop-shadow(0 0 2px rgba(0, 102, 204, 0))
+			        drop-shadow(0 1px 4px rgba(0, 102, 204, 0));
+			transform: scale(1) rotate(0deg);
+		}
+		20% {
+			opacity: 0.6;
+			stroke-width: 5.5;
+			filter: drop-shadow(0 0 8px rgba(0, 102, 204, 0.5))
+			        drop-shadow(0 2px 10px rgba(0, 102, 204, 0.25));
+			transform: scale(1.1) rotate(2deg);
+		}
+		45% {
+			opacity: 0.45;
+			stroke-width: 5;
+			filter: drop-shadow(0 0 6px rgba(0, 102, 204, 0.4))
+			        drop-shadow(0 1px 8px rgba(0, 102, 204, 0.2));
+			transform: scale(1.15) rotate(-1.5deg);
+		}
+		70% {
+			opacity: 0.3;
+			stroke-width: 4;
+			filter: drop-shadow(0 0 4px rgba(0, 102, 204, 0.3))
+			        drop-shadow(0 1px 6px rgba(0, 102, 204, 0.15));
+			transform: scale(1.2) rotate(0.5deg);
+		}
+		100% {
+			r: 130;
+			opacity: 0;
+			stroke-width: 3;
+			filter: drop-shadow(0 0 0 rgba(0, 102, 204, 0));
+			transform: scale(1.3) rotate(0deg);
+		}
+	}
+
+	/* Logo gentle float */
+	@keyframes logo-float {
+		0%, 100% {
+			transform: translateY(0px);
+		}
+		50% {
+			transform: translateY(-8px);
+		}
+	}
+
+	/* ========================================
+	   LEGACY "HER" THEME SUPPORT
+	   ======================================== */
+
+	html.her #splash-screen {
+		background: #983724;
+	}
+
+	html.her .splash-container {
+		display: none;
+	}
+
+	html.her #legacy-splash {
+		display: block !important;
+	}
+
+	#logo-her {
+		display: none;
+	}
+
+	#progress-background {
+		display: none;
+	}
+
+	#progress-bar {
+		display: none;
+	}
+
+	html.her #logo-her {
+		display: block;
+		filter: invert(1);
+	}
+
+	html.her #progress-background {
+		display: block;
+	}
+
+	html.her #progress-bar {
+		display: block;
+	}
+
+	@media (max-width: 24rem) {
+		html.her #progress-background {
+			display: none;
+		}
+
+		html.her #progress-bar {
+			display: none;
+		}
+	}
+
+	@keyframes pulse {
+		50% {
+			opacity: 0.65;
+		}
+	}
+
+	.animate-pulse-fast {
+		animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+	}
+
+	/* Mobile responsive */
+	@media (max-width: 640px) {
+		.wave-container {
+			width: 150px;
+			height: 150px;
+		}
+
+		.splash-logo {
+			width: 60px;
+			height: 60px;
+		}
+
+		/* Adjust SVG wave animation for mobile */
+		@keyframes wave-pulse-svg {
+			0% {
+				r: 15;
+				opacity: 0;
+				stroke-width: 2;
+			}
+			15% {
+				opacity: 0.9;
+				stroke-width: 3;
+			}
+			50% {
+				opacity: 0.6;
+				stroke-width: 2.5;
+			}
+			100% {
+				r: 75;
+				opacity: 0;
+				stroke-width: 2;
+			}
+		}
+	}
+</style>

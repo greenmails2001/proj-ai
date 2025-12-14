@@ -53,6 +53,9 @@
 	import VoiceRecording from './MessageInput/VoiceRecording.svelte';
 	import FilesOverlay from './MessageInput/FilesOverlay.svelte';
 	import ToolServersModal from './ToolServersModal.svelte';
+	import PastedTextBadge from './MessageInput/PastedTextBadge.svelte';
+	import TemplateGallery from './TemplateGallery.svelte';
+	import ProjectSelector from '../common/ProjectSelector.svelte';
 
 	import RichTextInput from '../common/RichTextInput.svelte';
 	import Tooltip from '../common/Tooltip.svelte';
@@ -366,6 +369,7 @@
 	let suggestions = null;
 
 	let showTools = false;
+	let showTemplateGallery = false;
 
 	let loaded = false;
 	let recording = false;
@@ -929,6 +933,18 @@
 
 <FilesOverlay show={dragged} />
 <ToolServersModal bind:show={showTools} {selectedToolIds} />
+<TemplateGallery
+	bind:show={showTemplateGallery}
+	on:select={(e) => {
+		const { query } = e.detail;
+		if (query) {
+			// Insert query into chat input
+			if (richTextInput) {
+				richTextInput.setContent(query);
+			}
+		}
+	}}
+/>
 
 <InputVariablesModal
 	bind:show={showInputVariablesModal}
@@ -1147,6 +1163,22 @@
 														</button>
 													</div>
 												</div>
+											{:else if file.name?.startsWith('Pasted_Text_')}
+												<!-- Claude.ai style badge for pasted text files -->
+												<PastedTextBadge
+													name={file.name}
+													charCount={file?.charCount ?? 0}
+													fileSize={file?.size ?? 0}
+													loading={file.status === 'uploading'}
+													dismissible={true}
+													on:dismiss={async () => {
+														files.splice(fileIdx, 1);
+														files = files;
+													}}
+													on:click={() => {
+														console.log('Pasted text file:', file);
+													}}
+												/>
 											{:else}
 												<FileItem
 													item={file}
@@ -1360,6 +1392,7 @@
 
 																			if (text.length > PASTED_TEXT_CHARACTER_LIMIT) {
 																				e.preventDefault();
+																				const charCount = text.length;
 																				const blob = new Blob([text], { type: 'text/plain' });
 																				const file = new File(
 																					[blob],
@@ -1369,7 +1402,16 @@
 																					}
 																				);
 
-																				await uploadFileHandler(file, true);
+																				// Upload file with charCount metadata
+																				const uploadedFile = await uploadFileHandler(file, true);
+																				// Add charCount to the file object for PastedTextBadge display
+																				if (uploadedFile !== null) {
+																					const fileIndex = files.findIndex(f => f.name === file.name);
+																					if (fileIndex !== -1) {
+																						files[fileIndex].charCount = charCount;
+																						files = files;
+																					}
+																				}
 																			}
 																		}
 																	}
@@ -1450,6 +1492,20 @@
 										<div
 											class="flex self-center w-[1px] h-4 mx-1 bg-gray-200/50 dark:bg-gray-800/50"
 										/>
+
+										<!-- HbcAI Project Selector (compact mode) -->
+										<ProjectSelector compact={true} />
+
+										<!-- HbcAI Template Gallery button -->
+										<Tooltip content="📋 Template Gallery (120+)" placement="top">
+											<button
+												type="button"
+												class="bg-transparent hover:bg-gray-100 text-gray-700 dark:text-white dark:hover:bg-gray-800 rounded-full size-8 flex justify-center items-center outline-hidden focus:outline-hidden"
+												on:click={() => (showTemplateGallery = true)}
+											>
+												<span class="text-lg">📋</span>
+											</button>
+										</Tooltip>
 
 										{#if showWebSearchButton || showImageGenerationButton || showCodeInterpreterButton || showToolsButton || (toggleFilters && toggleFilters.length > 0)}
 											<IntegrationsMenu

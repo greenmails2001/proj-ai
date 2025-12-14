@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { onMount, getContext } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import RAGFlowToolManager from './RAGFlowToolManager.svelte';
+	import RAGFlowMCPManager from './RAGFlowMCPManager.svelte';
+	import PlanMCPManager from './PlanMCPManager.svelte';
+	import RAGFlowAPIManager from './RAGFlowAPIManager.svelte';
+	import RAGFlowLDAPManager from './RAGFlowLDAPManager.svelte';
 
 	const i18n = getContext('i18n');
 
@@ -171,6 +176,63 @@
 					{$i18n.t('Optional: URL to your GitHub repository')}
 				</div>
 			</div>
+		</div>
+
+		<hr class=" border-gray-100 dark:border-gray-800" />
+
+		<!-- RAGFlow MCP Tool Manager -->
+		<div>
+			<div class=" mb-2 text-sm font-medium">{$i18n.t('RAGFlow MCP Tools')}</div>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mb-4">
+				{$i18n.t('Test and manage RAGFlow Model Context Protocol (MCP) tools')}
+			</div>
+
+			<!-- Import RAGFlow Tool Manager Component -->
+			<RAGFlowToolManager />
+		</div>
+
+		<!-- RAGFlow MCP Integration -->
+		<div>
+			<div class=" mb-2 text-sm font-medium">{$i18n.t('RAGFlow MCP Integration')}</div>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mb-4">
+				{$i18n.t('Connect to RAGFlow via Model Context Protocol (real MCP with subprocess + STDIO + JSON-RPC)')}
+			</div>
+
+			<RAGFlowMCPManager />
+		</div>
+
+		<!-- Plan-HBC MCP Integration -->
+		<div>
+			<div class=" mb-2 text-sm font-medium">{$i18n.t('Plan-HBC MCP Integration')}</div>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mb-4">
+				{$i18n.t('Connect to Plan-HBC task management via Model Context Protocol (real MCP with subprocess + STDIO + JSON-RPC)')}
+			</div>
+
+			<PlanMCPManager />
+		</div>
+
+		<hr class=" border-gray-100 dark:border-gray-800" />
+
+		<!-- RAGFlow API Registry -->
+		<div>
+			<div class=" mb-2 text-sm font-medium">{$i18n.t('RAGFlow API Registry')}</div>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mb-4">
+				{$i18n.t('Manage and test RAGFlow API endpoints. Test individual APIs and track results.')}
+			</div>
+
+			<RAGFlowAPIManager />
+		</div>
+
+		<hr class=" border-gray-100 dark:border-gray-800" />
+
+		<!-- LDAP-RAGFlow Integration -->
+		<div>
+			<div class=" mb-2 text-sm font-medium">{$i18n.t('LDAP-RAGFlow Integration')}</div>
+			<div class="text-xs text-gray-500 dark:text-gray-400 mb-4">
+				{$i18n.t('Sync LDAP organizational units and users to RAGFlow for access control. Uses LDAP configuration from Admin Settings.')}
+			</div>
+
+			<RAGFlowLDAPManager />
 		</div>
 	</div>
 

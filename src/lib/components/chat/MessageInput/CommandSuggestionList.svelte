@@ -7,9 +7,13 @@
 	import Prompts from './Commands/Prompts.svelte';
 	import Knowledge from './Commands/Knowledge.svelte';
 	import Models from './Commands/Models.svelte';
+	import HbcAICommands from './Commands/HbcAICommands.svelte';
 	import Spinner from '$lib/components/common/Spinner.svelte';
 
 	import { onMount } from 'svelte';
+
+	// Tab state for '/' commands (prompts vs hbcai)
+	let activeTab: 'prompts' | 'hbcai' = 'hbcai'; // Default to HbcAI commands
 
 	export let char = '';
 	export let query = '';
@@ -79,25 +83,66 @@
 <div
 	class="{(filteredItems ?? []).length > 0
 		? ''
-		: 'hidden'} rounded-2xl shadow-lg border border-gray-200 dark:border-gray-800 flex flex-col bg-white dark:bg-gray-850 w-72 p-1"
+		: 'hidden'} rounded-2xl shadow-lg border border-gray-200 dark:border-gray-800 flex flex-col bg-white dark:bg-gray-850 p-1
+		{char === '/' && activeTab === 'hbcai' ? 'w-96' : 'w-72'}"
 	id="suggestions-container"
 >
 	<div class="overflow-y-auto scrollbar-thin max-h-60">
 		{#if !loading}
 			{#if char === '/'}
-				<Prompts
-					bind:this={suggestionElement}
-					{query}
-					bind:filteredItems
-					prompts={$prompts ?? []}
-					onSelect={(e) => {
-						const { type, data } = e;
+				<!-- Tab switcher for / commands -->
+				<div class="flex border-b border-gray-200 dark:border-gray-700 mb-1 px-1">
+					<button
+						type="button"
+						class="px-3 py-1 text-xs font-medium
+							{activeTab === 'hbcai'
+							? 'text-blue-600 dark:text-blue-400 border-b-2 border-blue-500'
+							: 'text-gray-500 dark:text-gray-400 hover:text-gray-700'}"
+						on:click={() => (activeTab = 'hbcai')}
+					>
+						🤖 HbcAI (120+)
+					</button>
+					<button
+						type="button"
+						class="px-3 py-1 text-xs font-medium
+							{activeTab === 'prompts'
+							? 'text-blue-600 dark:text-blue-400 border-b-2 border-blue-500'
+							: 'text-gray-500 dark:text-gray-400 hover:text-gray-700'}"
+						on:click={() => (activeTab = 'prompts')}
+					>
+						📝 Prompts
+					</button>
+				</div>
 
-						if (type === 'prompt') {
-							insertTextHandler(data.content);
-						}
-					}}
-				/>
+				{#if activeTab === 'hbcai'}
+					<HbcAICommands
+						bind:this={suggestionElement}
+						{query}
+						bind:filteredItems
+						onSelect={(e) => {
+							const { type, data } = e;
+
+							if (type === 'hbcai-command') {
+								// Insert the query text that will be sent to LangGraph
+								insertTextHandler(data.query);
+							}
+						}}
+					/>
+				{:else}
+					<Prompts
+						bind:this={suggestionElement}
+						{query}
+						bind:filteredItems
+						prompts={$prompts ?? []}
+						onSelect={(e) => {
+							const { type, data } = e;
+
+							if (type === 'prompt') {
+								insertTextHandler(data.content);
+							}
+						}}
+					/>
+				{/if}
 			{:else if char === '#'}
 				<Knowledge
 					bind:this={suggestionElement}

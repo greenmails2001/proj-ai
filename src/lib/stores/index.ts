@@ -26,6 +26,7 @@ export const activeUserIds: Writable<null | string[]> = writable(null);
 export const USAGE_POOL: Writable<null | string[]> = writable(null);
 
 export const theme = writable('system');
+export const themeStyle = writable('default'); // 'default' | 'claude'
 
 export const shortCodesToEmojis = writable(
 	Object.entries(emojiShortCodes).reduce((acc, [key, value]) => {
@@ -75,6 +76,10 @@ export const showArchivedChats = writable(false);
 export const showChangelog = writable(false);
 
 export const showControls = writable(false);
+
+// Frame B (Claude-style artifact panel) - Side-by-side layout
+export const showFrameB = writable(false);
+export const frameBWidth = writable(550);
 export const showEmbeds = writable(false);
 export const showOverview = writable(false);
 export const showArtifacts = writable(false);

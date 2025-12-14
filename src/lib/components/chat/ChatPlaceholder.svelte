@@ -3,22 +3,43 @@
 	import { marked } from 'marked';
 
 	import { config, user, models as _models, temporaryChatEnabled } from '$lib/stores';
-	import { onMount, getContext } from 'svelte';
+	import { onMount, getContext, createEventDispatcher } from 'svelte';
 
 	import { blur, fade } from 'svelte/transition';
 
 	import Suggestions from './Suggestions.svelte';
+	import QuickActionsPanel from './QuickActionsPanel.svelte';
 	import { sanitizeResponseContent } from '$lib/utils';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 	import EyeSlash from '$lib/components/icons/EyeSlash.svelte';
 
 	const i18n = getContext('i18n');
+	const dispatch = createEventDispatcher();
 
 	export let modelIds = [];
 	export let models = [];
 	export let atSelectedModel;
 
 	export let onSelect = (e) => {};
+	export let onOpenGallery = () => {}; // For opening template gallery
+
+	// Check if model is HbcAI/LangGraph model - detect by:
+	// 1. Model metadata has langgraph_enabled=true, OR
+	// 2. Model name contains common LangGraph identifiers (fallback)
+	// This ensures Quick Actions work with ANY LangGraph model, not just hardcoded names
+	$: isHbcAIModel = modelIds.some((id) => {
+		const model = $_models.find((m) => m.id === id);
+		// Check metadata first (preferred - no hardcoding)
+		if (model?.info?.meta?.langgraph_enabled) return true;
+		if (model?.info?.meta?.capabilities?.langgraph) return true;
+		// Fallback: check if model name suggests LangGraph support
+		const lowerName = (model?.name || id || '').toLowerCase();
+		return lowerName.includes('langgraph') ||
+			lowerName.includes('hbcg') ||
+			lowerName.includes('hbcai') ||
+			lowerName.includes('n9') ||
+			lowerName.includes('workflow');
+	});
 
 	let mounted = false;
 	let selectedModelIdx = 0;
@@ -129,14 +150,24 @@
 		</div>
 
 		<div class=" w-full font-primary" in:fade={{ duration: 200, delay: 300 }}>
-			<Suggestions
-				className="grid grid-cols-2"
-				suggestionPrompts={atSelectedModel?.info?.meta?.suggestion_prompts ??
-					models[selectedModelIdx]?.info?.meta?.suggestion_prompts ??
-					$config?.default_prompt_suggestions ??
-					[]}
-				{onSelect}
-			/>
+			{#if isHbcAIModel}
+				<!-- HbcAI Quick Actions Panel -->
+				<QuickActionsPanel
+					on:select={(e) => onSelect(e.detail)}
+					on:query={(e) => onSelect(e.detail)}
+					on:openGallery={onOpenGallery}
+				/>
+			{:else}
+				<!-- Default suggestions -->
+				<Suggestions
+					className="grid grid-cols-2"
+					suggestionPrompts={atSelectedModel?.info?.meta?.suggestion_prompts ??
+						models[selectedModelIdx]?.info?.meta?.suggestion_prompts ??
+						$config?.default_prompt_suggestions ??
+						[]}
+					{onSelect}
+				/>
+			{/if}
 		</div>
 	</div>
 {/key}

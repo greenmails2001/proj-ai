@@ -10,9 +10,17 @@ import re
 
 from urllib.parse import quote
 from huggingface_hub import snapshot_download
-from langchain.retrievers import ContextualCompressionRetriever, EnsembleRetriever
-from langchain_community.retrievers import BM25Retriever
-from langchain_core.documents import Document
+# LangChain retrievers temporarily disabled - using LangGraph pipeline instead
+# from langchain.retrievers import ContextualCompressionRetriever, EnsembleRetriever
+# from langchain_community.retrievers import BM25Retriever
+try:
+    from langchain_core.documents import Document
+except ImportError:
+    # Fallback if langchain_core not available
+    from pydantic import BaseModel
+    class Document(BaseModel):
+        page_content: str
+        metadata: dict = {}
 
 from open_webui.config import VECTOR_DB
 from open_webui.retrieval.vector.factory import VECTOR_DB_CLIENT

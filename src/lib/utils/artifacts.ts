@@ -1,0 +1,305 @@
+/**
+ * Claude Artifacts - Directive Parser & Utilities
+ *
+ * Purpose: Parse :::artifact{...} directives from LLM output
+ * Location: /u01/apps/n9/sources/webui-source/src/lib/utils/artifacts.ts
+ *
+ * Features:
+ * - Extract artifacts from text
+ * - Auto-detect code blocks (if settings enabled)
+ * - Download artifact to file
+ * - Copy artifact to clipboard
+ */
+
+export interface ArtifactAttributes {
+	identifier: string;
+	type:
+		| 'text/html'
+		| 'text/markdown'
+		| 'text/mermaid'
+		| 'text/latex'
+		| 'text/csv'
+		| 'image/svg+xml'
+		| 'application/vnd.svelte.dashboard'
+		| 'application/vnd.react'
+		| 'application/vnd.chart'
+		| 'application/vnd.code'
+		| 'application/json';
+	title: string;
+	language?: string;
+}
+
+export interface Artifact {
+	id: string;
+	identifier: string;
+	type: ArtifactAttributes['type'];
+	title: string;
+	content: string;
+	language?: string;
+	createdAt: Date;
+	version: number;
+}
+
+/**
+ * Parse single artifact directive from text (convenience wrapper)
+ *
+ * Returns first artifact found, or null if none
+ */
+export function parseArtifact(text: string): Artifact | null {
+	const result = extractArtifacts(text);
+	return result.artifacts.length > 0 ? result.artifacts[0] : null;
+}
+
+/**
+ * Parse :::artifact{...} directive from text
+ *
+ * Example:
+ * :::artifact{identifier="chart-1" type="text/html" title="Revenue Chart"}
+ * <html>...</html>
+ * :::
+ */
+export function extractArtifacts(text: string): {
+	cleanText: string;
+	artifacts: Artifact[];
+} {
+	const artifactRegex = /:::artifact\{([^}]+)\}\s*([\s\S]*?)\s*:::/g;
+	const artifacts: Artifact[] = [];
+	let cleanText = text;
+
+	let match;
+	while ((match = artifactRegex.exec(text)) !== null) {
+		const attrs = parseAttributes(match[1]);
+		const rawContent = match[2].trim();
+
+		// Validate required attributes
+		if (!attrs.identifier || !attrs.type || !attrs.title) {
+			console.warn('Skipping invalid artifact directive:', match[0]);
+			continue;
+		}
+
+		// Create artifact object
+		const artifact: Artifact = {
+			id: generateUUID(),
+			identifier: attrs.identifier,
+			type: attrs.type as ArtifactAttributes['type'],
+			title: attrs.title,
+			content: rawContent,
+			language: attrs.language,
+			createdAt: new Date(),
+			version: 1
+		};
+
+		artifacts.push(artifact);
+
+		// Remove directive from text
+		cleanText = cleanText.replace(match[0], '');
+	}
+
+	return {
+		cleanText: cleanText.trim(),
+		artifacts
+	};
+}
+
+/**
+ * Parse attributes from directive string
+ *
+ * Example: identifier="chart-1" type="text/html" title="Chart"
+ * Returns: { identifier: "chart-1", type: "text/html", title: "Chart" }
+ */
+function parseAttributes(attrString: string): Record<string, string> {
+	const attrs: Record<string, string> = {};
+	const attrRegex = /(\w+)="([^"]*)"/g;
+
+	let match;
+	while ((match = attrRegex.exec(attrString)) !== null) {
+		attrs[match[1]] = match[2];
+	}
+
+	return attrs;
+}
+
+/**
+ * Auto-detect code blocks as artifacts (if enabled in settings)
+ *
+ * Example:
+ * ```html
+ * <html>...</html>
+ * ```
+ *
+ * Becomes artifact with type="text/html"
+ */
+export function detectCodeBlockArtifacts(
+	text: string,
+	enabled: boolean
+): {
+	cleanText: string;
+	artifacts: Artifact[];
+} {
+	if (!enabled) {
+		return { cleanText: text, artifacts: [] };
+	}
+
+	const codeBlockRegex = /```(\w+)\s*([\s\S]*?)```/g;
+	const artifacts: Artifact[] = [];
+	let cleanText = text;
+
+	let match;
+	let counter = 1;
+
+	while ((match = codeBlockRegex.exec(text)) !== null) {
+		const language = match[1];
+		const content = match[2].trim();
+
+		// Only convert HTML and Mermaid code blocks
+		if (language === 'html' || language === 'mermaid') {
+			const artifact: Artifact = {
+				id: generateUUID(),
+				identifier: `auto-${language}-${counter++}`,
+				type: language === 'html' ? 'text/html' : 'text/mermaid',
+				title: `${language.toUpperCase()} Content`,
+				content: content,
+				language: language,
+				createdAt: new Date(),
+				version: 1
+			};
+
+			artifacts.push(artifact);
+
+			// Optionally remove code block from text
+			// cleanText = cleanText.replace(match[0], '');
+		}
+	}
+
+	return {
+		cleanText,
+		artifacts
+	};
+}
+
+/**
+ * Download artifact as file
+ *
+ * @param artifact - Artifact to download
+ * @param filename - Optional custom filename
+ */
+export function downloadArtifact(artifact: Artifact, filename?: string): void {
+	const extension = getFileExtension(artifact.type);
+	const defaultFilename = `${artifact.identifier}.${extension}`;
+	const finalFilename = filename || defaultFilename;
+
+	const blob = new Blob([artifact.content], {
+		type: getMimeType(artifact.type)
+	});
+
+	const url = URL.createObjectURL(blob);
+	const a = document.createElement('a');
+	a.href = url;
+	a.download = finalFilename;
+	document.body.appendChild(a);
+	a.click();
+	document.body.removeChild(a);
+	URL.revokeObjectURL(url);
+}
+
+/**
+ * Copy artifact content to clipboard
+ *
+ * @param artifact - Artifact to copy
+ * @returns Promise that resolves when copy is successful
+ */
+export async function copyArtifactToClipboard(artifact: Artifact): Promise<void> {
+	try {
+		await navigator.clipboard.writeText(artifact.content);
+	} catch (error) {
+		console.error('Failed to copy to clipboard:', error);
+		throw error;
+	}
+}
+
+/**
+ * Get file extension for artifact type
+ */
+function getFileExtension(type: ArtifactAttributes['type']): string {
+	switch (type) {
+		case 'text/html':
+			return 'html';
+		case 'text/markdown':
+			return 'md';
+		case 'text/mermaid':
+			return 'mmd';
+		case 'text/latex':
+			return 'tex';
+		case 'text/csv':
+			return 'csv';
+		case 'image/svg+xml':
+			return 'svg';
+		case 'application/vnd.svelte.dashboard':
+		case 'application/vnd.chart':
+		case 'application/json':
+			return 'json';
+		case 'application/vnd.react':
+			return 'jsx';
+		case 'application/vnd.code':
+			return 'txt';
+		default:
+			return 'txt';
+	}
+}
+
+/**
+ * Get MIME type for artifact type
+ */
+function getMimeType(type: ArtifactAttributes['type']): string {
+	switch (type) {
+		case 'text/html':
+			return 'text/html';
+		case 'text/markdown':
+			return 'text/markdown';
+		case 'text/mermaid':
+		case 'text/latex':
+		case 'text/csv':
+			return 'text/plain';
+		case 'image/svg+xml':
+			return 'image/svg+xml';
+		case 'application/vnd.svelte.dashboard':
+		case 'application/vnd.chart':
+		case 'application/json':
+			return 'application/json';
+		case 'application/vnd.react':
+		case 'application/vnd.code':
+			return 'text/plain';
+		default:
+			return 'text/plain';
+	}
+}
+
+/**
+ * Generate UUID v4
+ */
+function generateUUID(): string {
+	return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+		const r = (Math.random() * 16) | 0;
+		const v = c === 'x' ? r : (r & 0x3) | 0x8;
+		return v.toString(16);
+	});
+}
+
+/**
+ * Validate artifact type
+ */
+export function isValidArtifactType(type: string): type is ArtifactAttributes['type'] {
+	return [
+		'text/html',
+		'text/markdown',
+		'text/mermaid',
+		'text/latex',
+		'text/csv',
+		'image/svg+xml',
+		'application/vnd.svelte.dashboard',
+		'application/vnd.react',
+		'application/vnd.chart',
+		'application/vnd.code',
+		'application/json'
+	].includes(type);
+}

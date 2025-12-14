@@ -71,6 +71,10 @@
 				} else if (localStorage.theme === 'her') {
 					document.documentElement.classList.add('her');
 					metaThemeColorTag.setAttribute('content', '#983724');
+				} else if (localStorage.theme === 'claude') {
+					document.documentElement.classList.add('theme-claude');
+					document.body.classList.add('theme-claude');
+					metaThemeColorTag.setAttribute('content', '#FAF8F3');
 				} else {
 					document.documentElement.classList.add('dark');
 					metaThemeColorTag.setAttribute('content', '#171717');
@@ -125,7 +129,7 @@
 			})();
 		</script>
 
-		<title>Open WebUI</title>
+		<title>HbcAI-Dev</title>
 
 		%sveltekit.head%
 	</head>
@@ -214,6 +218,10 @@
 
 	html.her #splash-screen {
 		background: #983724;
+	}
+
+	html.theme-claude #splash-screen {
+		background: #FAF8F3;
 	}
 
 	#logo-her {

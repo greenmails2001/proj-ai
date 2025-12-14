@@ -5,7 +5,7 @@ import { browser, dev } from '$app/environment';
 declare const APP_VERSION: string;
 declare const APP_BUILD_HASH: string;
 
-export const APP_NAME = 'Open WebUI';
+export const APP_NAME = 'HbcAI-Dev';
 
 // export const WEBUI_HOSTNAME = browser ? (dev ? `${location.hostname}:9090` : ``) : '';
 // export const WEBUI_BASE_URL = browser ? (dev ? `http://${WEBUI_HOSTNAME}` : ``) : ``;

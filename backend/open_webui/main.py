@@ -59,6 +59,7 @@ from starsessions.stores.redis import RedisStore
 
 from open_webui.utils import logger
 from open_webui.utils.audit import AuditLevel, AuditLoggingMiddleware
+from open_webui.utils.geo_block import GeoBlockMiddleware, ENABLE_GEO_BLOCK
 from open_webui.utils.logger import start_logger
 from open_webui.socket.main import (
     app as socket_app,
@@ -69,6 +70,7 @@ from open_webui.socket.main import (
 )
 from open_webui.routers import (
     admin,
+    artifacts,
     audio,
     images,
     ollama,
@@ -80,6 +82,7 @@ from open_webui.routers import (
     channels,
     chats,
     notes,
+    trilium_notes,
     folders,
     configs,
     groups,
@@ -94,6 +97,10 @@ from open_webui.routers import (
     users,
     utils,
     scim,
+    ragflow,
+    vanna,
+    mcp,
+    langgraph,
 )
 
 from open_webui.routers.retrieval import (
@@ -1220,6 +1227,12 @@ if ENABLE_COMPRESSION_MIDDLEWARE:
 app.add_middleware(RedirectMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 
+# Geo-blocking middleware (Vietnam IPs only)
+# Enable via: ENABLE_GEO_BLOCK=true
+if ENABLE_GEO_BLOCK:
+    app.add_middleware(GeoBlockMiddleware)
+    log.info("GeoBlockMiddleware enabled - Vietnam IPs only")
+
 
 @app.middleware("http")
 async def commit_session_after_request(request: Request, call_next):
@@ -1294,11 +1307,17 @@ app.include_router(admin.router, prefix="/api/v1/admin", tags=["admin"])
 app.include_router(channels.router, prefix="/api/v1/channels", tags=["channels"])
 app.include_router(chats.router, prefix="/api/v1/chats", tags=["chats"])
 app.include_router(notes.router, prefix="/api/v1/notes", tags=["notes"])
+app.include_router(trilium_notes.router, prefix="/api/v1/trilium", tags=["trilium-notes"])
 
 
 app.include_router(models.router, prefix="/api/v1/models", tags=["models"])
 app.include_router(knowledge.router, prefix="/api/v1/knowledge", tags=["knowledge"])
+app.include_router(ragflow.router, prefix="/api/v1/ragflow", tags=["ragflow"])
+app.include_router(vanna.router, prefix="/api/vanna", tags=["vanna"])
+app.include_router(langgraph.router, prefix="/api/langgraph", tags=["langgraph"])
+app.include_router(mcp.router, prefix="/api/v1/mcp", tags=["mcp"])
 app.include_router(prompts.router, prefix="/api/v1/prompts", tags=["prompts"])
+app.include_router(artifacts.router, prefix="/api/v1/artifacts", tags=["artifacts"])
 app.include_router(tools.router, prefix="/api/v1/tools", tags=["tools"])
 
 app.include_router(memories.router, prefix="/api/v1/memories", tags=["memories"])

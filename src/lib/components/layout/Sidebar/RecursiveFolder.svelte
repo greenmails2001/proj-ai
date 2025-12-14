@@ -482,29 +482,38 @@
 					renameHandler();
 				}}
 				on:click={async (e) => {
-					(e) => e.stopPropagation();
+					e.stopPropagation();
+
+					// Clear any existing timer
 					if (clickTimer) {
 						clearTimeout(clickTimer);
 						clickTimer = null;
+						return; // Double-click detected, let dblclick handler take over
 					}
 
+					// Single click - set timer
 					clickTimer = setTimeout(async () => {
-						const folder = await getFolderById(localStorage.token, folderId).catch((error) => {
-							toast.error(`${error}`);
-							return null;
-						});
+						try {
+							const folder = await getFolderById(localStorage.token, folderId).catch((error) => {
+								console.error('Error getting folder:', error);
+								toast.error(`${error}`);
+								return null;
+							});
 
-						if (folder) {
-							await selectedFolder.set(folder);
+							if (folder) {
+								await selectedFolder.set(folder);
+								await goto('/');
+
+								if ($mobile) {
+									showSidebar.set(!$showSidebar);
+								}
+							}
+						} catch (error) {
+							console.error('Error in click handler:', error);
+						} finally {
+							clickTimer = null;
 						}
-
-						await goto('/');
-
-						if ($mobile) {
-							showSidebar.set(!$showSidebar);
-						}
-						clickTimer = null;
-					}, 100); // 100ms delay (typical double-click threshold)
+					}, 200); // 200ms delay to allow double-click detection
 				}}
 				on:pointerup={(e) => {
 					e.stopPropagation();
@@ -599,7 +608,7 @@
 		<div slot="content" class="w-full">
 			{#if (folders[folderId]?.childrenIds ?? []).length > 0 || (chats ?? []).length > 0}
 				<div
-					class="ml-3 pl-1 mt-[1px] flex flex-col overflow-y-auto scrollbar-hidden border-s border-gray-100 dark:border-gray-900"
+					class="ml-3 pl-1 mt-[1px] flex flex-col overflow-y-auto scrollbar-hidden border-s-2 border-gray-300 dark:border-gray-700"
 				>
 					{#if folders[folderId]?.childrenIds}
 						{@const children = folders[folderId]?.childrenIds

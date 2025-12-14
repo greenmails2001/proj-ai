@@ -97,6 +97,7 @@
 				{readOnly}
 				{editCodeBlock}
 				{topPadding}
+				on:hitlAction
 			/>
 		{:else}
 			<MultiResponseMessages

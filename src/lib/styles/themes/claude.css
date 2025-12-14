@@ -1,0 +1,1355 @@
+/**
+ * Claude Theme for Open WebUI
+ * Inspired by Claude.ai's warm, professional aesthetic
+ *
+ * Features:
+ * - Warm color palette (orange/brown instead of cool blue/gray)
+ * - High readability and contrast
+ * - Smooth animations
+ * - Professional yet approachable
+ */
+
+/* ========================================
+   LIGHT THEME
+   ======================================== */
+
+.theme-claude {
+  /* Background colors - Claude.ai warm paper style */
+  --color-bg-primary: #FAF8F3;  /* Main area - warm cream/beige */
+  --color-bg-secondary: #F5F2EB;  /* Slightly darker warm */
+  --color-bg-tertiary: #EBE7DE;  /* Tertiary warm */
+  --color-sidebar-bg: #F7F5F0;  /* Sidebar - warm paper yellow */
+  --color-bg-accent: #FFF9F0;  /* Accent - light warm */
+
+  /* Text colors */
+  --color-text-primary: #1A1818;
+  --color-text-secondary: #5C5856;
+  --color-text-tertiary: #8B8785;
+  --color-text-inverse: #FFFFFF;
+
+  /* Border colors */
+  --color-border-light: #E8E4DF;
+  --color-border-medium: #D4CDC5;
+  --color-border-dark: #B8AFA5;
+
+  /* Accent colors (Claude.ai warm orange) */
+  --color-accent-primary: #D97706;
+  --color-accent-secondary: #EA580C;
+  --color-accent-tertiary: #92400E;
+
+  /* Status colors */
+  --color-success: #059669;
+  --color-warning: #D97706;
+  --color-error: #DC2626;
+  --color-info: #0284C7;
+
+  /* Component-specific colors */
+  --color-code-bg: #F0EDE8;
+  --color-code-inline: #D97706;
+  --color-link: #D97706;
+  --color-link-hover: #EA580C;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(217, 119, 6, 0.05);
+  --shadow-md: 0 4px 6px rgba(217, 119, 6, 0.07);
+  --shadow-lg: 0 10px 15px rgba(217, 119, 6, 0.1);
+  --shadow-xl: 0 20px 25px rgba(217, 119, 6, 0.12);
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SF Mono", "Monaco", "Inconsolata", "Fira Mono", monospace;
+}
+
+/* ========================================
+   DARK THEME
+   ======================================== */
+
+.theme-claude.dark {
+  /* Background colors - Dark mode with warm light sidebar */
+  --color-bg-primary: #1A1818;  /* Main conversation - dark gray */
+  --color-bg-secondary: #2B2725;
+  --color-bg-tertiary: #3A3530;
+  --color-sidebar-bg: #F7F5F0;  /* Sidebar - warm paper yellow (same as light mode) */
+  --color-bg-accent: #2D2419;
+
+  /* Text colors */
+  --color-text-primary: #F8F7F5;
+  --color-text-secondary: #C9C5C0;
+  --color-text-tertiary: #9B9590;
+  --color-text-inverse: #1A1818;
+
+  /* Border colors */
+  --color-border-light: #3A3530;
+  --color-border-medium: #4A443D;
+  --color-border-dark: #5C5451;
+
+  /* Accent colors (Dark mode - lighter black/charcoal for visibility) */
+  --color-accent-primary: #D4D4D4;
+  --color-accent-secondary: #E8E8E8;
+  --color-accent-tertiary: #F0F0F0;
+
+  /* Status colors */
+  --color-success: #10B981;
+  --color-warning: #F59E0B;
+  --color-error: #EF4444;
+  --color-info: #3B82F6;
+
+  /* Component-specific colors */
+  --color-code-bg: #2B2725;
+  --color-code-inline: #D4D4D4;
+  --color-link: #D4D4D4;
+  --color-link-hover: #E8E8E8;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.5);
+  --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.6);
+}
+
+/* ========================================
+   GLOBAL STYLES
+   ======================================== */
+
+body.theme-claude {
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* ========================================
+   MESSAGE BUBBLES
+   ======================================== */
+
+.theme-claude .message-user {
+  background: var(--color-bg-accent);
+  border: 1px solid var(--color-border-light);
+  border-radius: 16px;
+  padding: 12px 16px;
+  color: var(--color-text-primary);
+  transition: all 0.2s ease;
+}
+
+.theme-claude .message-user:hover {
+  border-color: var(--color-border-medium);
+  box-shadow: var(--shadow-sm);
+}
+
+.theme-claude .message-assistant {
+  background: transparent;
+  color: var(--color-text-primary);
+  padding: 12px 0;
+  animation: fadeIn 0.4s ease;
+}
+
+/* Thinking Process Container */
+.theme-claude .thinking-process {
+  background: linear-gradient(135deg, var(--color-bg-accent) 0%, var(--color-bg-secondary) 100%);
+  border-left: 3px solid var(--color-accent-primary);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  animation: slideInRight 0.3s ease;
+}
+
+.theme-claude .thinking-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-accent-primary);
+  font-weight: 500;
+  margin-bottom: 8px;
+  font-size: 0.875rem;
+}
+
+.theme-claude .thinking-content p {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  margin: 4px 0;
+  padding-left: 24px;
+}
+
+/* ========================================
+   BUTTONS
+   ======================================== */
+
+.theme-claude button.primary,
+.theme-claude .btn-primary {
+  background: var(--color-accent-primary);
+  color: var(--color-text-inverse);
+  border: none;
+  border-radius: 8px;
+  padding: 10px 20px;
+  font-weight: 500;
+  font-size: 0.875rem;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.theme-claude button.primary:hover,
+.theme-claude .btn-primary:hover {
+  background: var(--color-accent-secondary);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(26, 24, 24, 0.3);
+}
+
+.theme-claude button.primary:active,
+.theme-claude .btn-primary:active {
+  transform: translateY(0);
+  box-shadow: 0 2px 6px rgba(26, 24, 24, 0.2);
+}
+
+.theme-claude button.secondary,
+.theme-claude .btn-secondary {
+  background: transparent;
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-medium);
+  border-radius: 8px;
+  padding: 10px 20px;
+  font-weight: 500;
+  font-size: 0.875rem;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.theme-claude button.secondary:hover,
+.theme-claude .btn-secondary:hover {
+  background: var(--color-bg-tertiary);
+  border-color: var(--color-border-dark);
+}
+
+/* ========================================
+   INPUT FIELDS
+   ======================================== */
+
+.theme-claude input,
+.theme-claude textarea,
+.theme-claude select {
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-medium);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 1rem;
+  font-family: var(--font-sans);
+  transition: all 0.2s ease;
+}
+
+.theme-claude input:focus,
+.theme-claude textarea:focus,
+.theme-claude select:focus {
+  outline: none;
+  border-color: var(--color-accent-primary);
+  box-shadow: 0 0 0 3px rgba(26, 24, 24, 0.1);
+}
+
+.theme-claude input::placeholder,
+.theme-claude textarea::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+/* ========================================
+   CARDS & PANELS
+   ======================================== */
+
+.theme-claude .card,
+.theme-claude .panel {
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border-light);
+  border-radius: 12px;
+  padding: 20px;
+  transition: all 0.2s ease;
+}
+
+.theme-claude .card:hover,
+.theme-claude .panel:hover {
+  border-color: var(--color-border-medium);
+  box-shadow: var(--shadow-md);
+}
+
+/* ========================================
+   CODE BLOCKS
+   ======================================== */
+
+.theme-claude .code-block,
+.theme-claude pre {
+  background: var(--color-code-bg);
+  border: 1px solid var(--color-border-light);
+  border-radius: 8px;
+  padding: 16px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.theme-claude .code-block pre {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+
+/* Inline Code */
+.theme-claude code:not(pre code),
+.theme-claude .inline-code {
+  background: var(--color-bg-tertiary);
+  color: var(--color-code-inline);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.9em;
+  font-weight: 500;
+  font-family: var(--font-mono);
+}
+
+/* ========================================
+   LINKS
+   ======================================== */
+
+.theme-claude a {
+  color: var(--color-link);
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.theme-claude a:hover {
+  color: var(--color-link-hover);
+  text-decoration: underline;
+}
+
+/* ========================================
+   ARTIFACTS PANEL (Claude-specific)
+   ======================================== */
+
+.theme-claude .artifacts-panel {
+  background: var(--color-bg-primary);
+  border-left: 1px solid var(--color-border-light);
+  height: 100vh;
+  width: 50%;
+  overflow-y: auto;
+}
+
+.theme-claude .artifacts-header {
+  background: var(--color-bg-secondary);
+  border-bottom: 1px solid var(--color-border-light);
+  padding: 16px 20px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.theme-claude .artifacts-content {
+  padding: 20px;
+}
+
+.theme-claude .artifacts-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-accent-primary);
+  background: var(--color-bg-accent);
+  border: 1px solid var(--color-border-light);
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.theme-claude .artifacts-trigger:hover {
+  background: var(--color-accent-primary);
+  color: white;
+  transform: translateX(4px);
+}
+
+/* ========================================
+   CITATIONS
+   ======================================== */
+
+.theme-claude .citation {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--color-bg-tertiary);
+  border: 1px solid var(--color-border-light);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.theme-claude .citation:hover {
+  background: var(--color-accent-primary);
+  color: white;
+  border-color: var(--color-accent-primary);
+}
+
+.theme-claude .citation-tooltip {
+  background: var(--color-bg-primary);
+  border: 1px solid var(--color-border-medium);
+  border-radius: 8px;
+  padding: 12px;
+  box-shadow: var(--shadow-lg);
+  max-width: 300px;
+  font-size: 0.875rem;
+}
+
+/* ========================================
+   STATUS BADGES
+   ======================================== */
+
+.theme-claude .badge-success {
+  background: rgba(5, 150, 105, 0.1);
+  color: var(--color-success);
+  border: 1px solid var(--color-success);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.theme-claude .badge-warning {
+  background: rgba(217, 119, 6, 0.1);
+  color: var(--color-warning);
+  border: 1px solid var(--color-warning);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.theme-claude .badge-error {
+  background: rgba(220, 38, 38, 0.1);
+  color: var(--color-error);
+  border: 1px solid var(--color-error);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.theme-claude .badge-info {
+  background: rgba(2, 132, 199, 0.1);
+  color: var(--color-info);
+  border: 1px solid var(--color-info);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+/* ========================================
+   ANIMATIONS
+   ======================================== */
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -1000px 0;
+  }
+  100% {
+    background-position: 1000px 0;
+  }
+}
+
+.theme-claude .loading-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--color-bg-secondary) 0%,
+    var(--color-bg-tertiary) 50%,
+    var(--color-bg-secondary) 100%
+  );
+  background-size: 1000px 100%;
+  animation: shimmer 2s linear infinite;
+  border-radius: 8px;
+}
+
+/* ========================================
+   SCROLLBAR (Claude-style thin scrollbar)
+   ======================================== */
+
+.theme-claude ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.theme-claude ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.theme-claude ::-webkit-scrollbar-thumb {
+  background: var(--color-border-medium);
+  border-radius: 4px;
+  transition: background 0.2s ease;
+}
+
+.theme-claude ::-webkit-scrollbar-thumb:hover {
+  background: var(--color-border-dark);
+}
+
+/* ========================================
+   TABLES
+   ======================================== */
+
+.theme-claude table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 16px 0;
+  background: var(--color-bg-secondary);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.theme-claude thead {
+  background: var(--color-bg-tertiary);
+  border-bottom: 2px solid var(--color-border-medium);
+}
+
+.theme-claude th {
+  padding: 12px 16px;
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.theme-claude td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border-light);
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+}
+
+.theme-claude tr:last-child td {
+  border-bottom: none;
+}
+
+.theme-claude tbody tr:hover {
+  background: var(--color-bg-tertiary);
+}
+
+/* ========================================
+   TOOLTIPS
+   ======================================== */
+
+.theme-claude .tooltip {
+  background: var(--color-bg-primary);
+  border: 1px solid var(--color-border-medium);
+  border-radius: 8px;
+  padding: 8px 12px;
+  box-shadow: var(--shadow-lg);
+  font-size: 0.875rem;
+  color: var(--color-text-primary);
+  max-width: 300px;
+  z-index: 9999;
+}
+
+/* ========================================
+   UTILITY CLASSES
+   ======================================== */
+
+.theme-claude .text-primary {
+  color: var(--color-text-primary);
+}
+
+.theme-claude .text-secondary {
+  color: var(--color-text-secondary);
+}
+
+.theme-claude .text-tertiary {
+  color: var(--color-text-tertiary);
+}
+
+.theme-claude .text-accent {
+  color: var(--color-accent-primary);
+}
+
+.theme-claude .bg-primary {
+  background: var(--color-bg-primary);
+}
+
+.theme-claude .bg-secondary {
+  background: var(--color-bg-secondary);
+}
+
+.theme-claude .bg-tertiary {
+  background: var(--color-bg-tertiary);
+}
+
+.theme-claude .bg-accent {
+  background: var(--color-bg-accent);
+}
+
+.theme-claude .border-light {
+  border-color: var(--color-border-light);
+}
+
+.theme-claude .border-medium {
+  border-color: var(--color-border-medium);
+}
+
+.theme-claude .border-dark {
+  border-color: var(--color-border-dark);
+}
+
+/* ========================================
+   SIDEBAR (Navigator bên trái)
+   ======================================== */
+
+/* Main sidebar container (Sidebar.svelte line 723) */
+.theme-claude #sidebar {
+  background: var(--color-sidebar-bg) !important;
+}
+
+/* Inner sidebar wrapper (line 735) */
+.theme-claude #sidebar > div {
+  background: var(--color-sidebar-bg) !important;
+}
+
+/* Sidebar header area (line 741 with class="sidebar") */
+.theme-claude .sidebar {
+  background: var(--color-sidebar-bg) !important;
+}
+
+/* Override dark mode background */
+.theme-claude.dark #sidebar {
+  background: var(--color-sidebar-bg) !important;
+}
+
+/* Sidebar items hover */
+.theme-claude #sidebar a:hover {
+  background: rgba(217, 119, 6, 0.08) !important;
+  border-radius: 8px;
+}
+
+/* Active sidebar item */
+.theme-claude #sidebar a.active {
+  background: rgba(217, 119, 6, 0.12) !important;
+  border-left: 3px solid var(--color-accent-primary);
+}
+
+/* Sidebar gradient overlay (line 784 in Sidebar.svelte) */
+.theme-claude .sidebar-bg-gradient-to-b {
+  background: linear-gradient(to bottom, var(--color-sidebar-bg) 50%, transparent) !important;
+}
+
+/* Also handle the "from-gray-50" class in sidebar */
+.theme-claude #sidebar .from-gray-50,
+.theme-claude.dark #sidebar .dark\:from-gray-950 {
+  --tw-gradient-from: var(--color-sidebar-bg) !important;
+}
+
+/* Override hover backgrounds in sidebar to maintain paper yellow + subtle orange */
+.theme-claude #sidebar button:hover,
+.theme-claude #sidebar .hover\:bg-gray-100:hover,
+.theme-claude.dark #sidebar .dark\:hover\:bg-gray-850:hover {
+  background: rgba(217, 119, 6, 0.05) !important;
+}
+
+/* Override hover states for sidebar links/buttons with gray backgrounds */
+.theme-claude #sidebar .hover\:bg-gray-100\/50:hover,
+.theme-claude.dark #sidebar .dark\:hover\:bg-gray-850\/50:hover {
+  background: rgba(217, 119, 6, 0.08) !important;
+}
+
+/* Dark mode: Fix sidebar text visibility on light paper background */
+.theme-claude.dark nav {
+  color: #1A1818 !important;
+}
+
+.theme-claude.dark nav * {
+  color: #1A1818 !important;
+}
+
+/* ========================================
+   ADMIN SETTINGS TABS
+   Style for Admin Settings page (Settings.svelte)
+   ======================================== */
+
+/* Admin settings tabs container - warm paper background */
+.theme-claude #admin-settings-tabs-container {
+  background: #F7F5F0 !important;  /* Warm paper yellow */
+}
+
+/* All tabs - base style */
+.theme-claude #admin-settings-tabs-container button {
+  color: var(--color-text-secondary) !important;
+  background: transparent !important;
+  border-radius: 8px !important;
+  transition: all 0.2s ease !important;
+  padding: 8px 10px !important;
+}
+
+/* Inactive tabs - muted text */
+.theme-claude #admin-settings-tabs-container button.tab-inactive {
+  color: var(--color-text-tertiary) !important;
+  background: transparent !important;
+}
+
+/* Tab hover state - subtle warm paper yellow with orange tint */
+.theme-claude #admin-settings-tabs-container button:hover {
+  background: rgba(217, 119, 6, 0.08) !important;
+  color: var(--color-text-primary) !important;
+}
+
+/* Active/Selected tab - warm paper yellow with orange accent */
+.theme-claude #admin-settings-tabs-container button.tab-active {
+  background: rgba(217, 119, 6, 0.12) !important;
+  color: var(--color-accent-primary) !important;
+  font-weight: 600 !important;
+  border-left: 3px solid var(--color-accent-primary) !important;
+}
+
+/* Active tab hover - slightly darker */
+.theme-claude #admin-settings-tabs-container button.tab-active:hover {
+  background: rgba(217, 119, 6, 0.18) !important;
+}
+
+/* Dark mode - Inactive tabs */
+.theme-claude.dark #admin-settings-tabs-container button.tab-inactive {
+  color: var(--color-text-tertiary) !important;
+}
+
+/* Dark mode - hover */
+.theme-claude.dark #admin-settings-tabs-container button:hover {
+  background: rgba(212, 212, 212, 0.08) !important;
+  color: var(--color-text-primary) !important;
+}
+
+/* Dark mode - Active tab */
+.theme-claude.dark #admin-settings-tabs-container button.tab-active {
+  background: rgba(212, 212, 212, 0.12) !important;
+  color: var(--color-accent-primary) !important;
+  border-left: 3px solid var(--color-accent-primary) !important;
+}
+
+/* Fix: Ensure tab icons are visible */
+.theme-claude #admin-settings-tabs-container button svg {
+  color: inherit !important;
+}
+
+/* ========================================
+   ADMIN SETTINGS CONTENT AREA
+   ======================================== */
+
+/* Main content background - warm paper */
+.theme-claude .flex-1.mt-3 {
+  background: #FAF8F3 !important;  /* Warm cream/beige */
+}
+
+/* ========================================
+   GLOBAL OVERRIDES FOR WARM PAPER THEME
+   Override Tailwind gray backgrounds with warm tones
+   ======================================== */
+
+/* Override bg-white to warm paper */
+.theme-claude .bg-white {
+  background-color: #FAF8F3 !important;
+}
+
+/* Override bg-gray-50 to warm paper light */
+.theme-claude .bg-gray-50 {
+  background-color: #F7F5F0 !important;
+}
+
+/* Override bg-gray-100 to warm paper medium */
+.theme-claude .bg-gray-100 {
+  background-color: #F5F2EB !important;
+}
+
+/* Override from-gray-50 gradient */
+.theme-claude .from-gray-50 {
+  --tw-gradient-from: #F7F5F0 !important;
+}
+
+/* Dark mode overrides */
+.theme-claude.dark .bg-gray-50 {
+  background-color: #F7F5F0 !important;
+}
+
+.theme-claude.dark .from-gray-50 {
+  --tw-gradient-from: #F7F5F0 !important;
+}
+
+/* ========================================
+   PATTERN MANAGER COMPONENT TABS
+   Internal tabs within PatternManager.svelte
+   Config Patterns | Learned | Suggestions | Statistics
+   ======================================== */
+
+/* PatternManager - All button base styles */
+.theme-claude button.text-xs.rounded-lg {
+  transition: all 0.2s ease !important;
+}
+
+/* PatternManager - Inactive tabs with gray-50 background */
+.theme-claude button.bg-gray-50,
+.theme-claude button.text-xs.bg-gray-50 {
+  background-color: #F5F2EB !important;  /* Warm paper medium */
+  color: var(--color-text-secondary) !important;
+}
+
+/* PatternManager - Hover state for inactive tabs (CRITICAL FIX) */
+.theme-claude button.bg-gray-50:hover,
+.theme-claude button.text-xs.bg-gray-50:hover,
+.theme-claude button.hover\:bg-gray-100:hover {
+  background-color: rgba(217, 119, 6, 0.15) !important;  /* Warm orange tint */
+  color: var(--color-text-primary) !important;
+}
+
+/* Branch selector buttons (simple | moderate | complex) */
+.theme-claude .flex.gap-2 button.bg-gray-50:hover {
+  background-color: rgba(217, 119, 6, 0.15) !important;
+  color: var(--color-text-primary) !important;
+}
+
+/* Primary buttons - active tabs */
+.theme-claude button.bg-primary-600 {
+  background-color: #D97706 !important;
+  color: white !important;
+}
+
+.theme-claude button.bg-primary-600:hover {
+  background-color: #B45309 !important;
+}
+
+/* Refresh button in header */
+.theme-claude button.bg-gray-50.hover\:bg-gray-100 {
+  background-color: #F5F2EB !important;
+}
+
+.theme-claude button.bg-gray-50.hover\:bg-gray-100:hover {
+  background-color: rgba(217, 119, 6, 0.15) !important;
+}
+
+/* Dark mode - PatternManager tabs */
+.theme-claude.dark button.bg-gray-50,
+.theme-claude.dark button.dark\:bg-gray-850 {
+  background-color: #2B2725 !important;
+  color: #9B9590 !important;
+}
+
+.theme-claude.dark button.bg-gray-50:hover,
+.theme-claude.dark button.dark\:hover\:bg-gray-800:hover {
+  background-color: rgba(212, 212, 212, 0.12) !important;
+  color: #F8F7F5 !important;
+}
+
+/* ========================================
+   STREAMING CODE BLOCKS (Realtime Generation)
+   Claude-style dark blue gradient background
+   ======================================== */
+
+/* Code blocks during streaming - Claude dark blue gradient */
+.theme-claude .prose pre,
+.theme-claude .prose .hljs,
+.theme-claude .hljs,
+.theme-claude pre:has(code),
+.theme-claude .markdown pre,
+.theme-claude [class*="language-"] {
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f1729 100%) !important;
+  border: 1px solid rgba(99, 102, 241, 0.2) !important;
+  border-radius: 12px !important;
+  color: #e4e4e7 !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+}
+
+/* Code block header bar (language label) */
+.theme-claude .prose pre::before,
+.theme-claude pre[class*="language-"]::before {
+  content: attr(data-language);
+  display: block;
+  padding: 8px 16px;
+  margin: -16px -16px 12px -16px;
+  background: rgba(0, 0, 0, 0.3);
+  border-bottom: 1px solid rgba(99, 102, 241, 0.15);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #94a3b8;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* Code text styling */
+.theme-claude .prose pre code,
+.theme-claude pre code,
+.theme-claude .hljs code {
+  font-family: 'JetBrains Mono', 'Fira Code', 'SF Mono', ui-monospace, monospace !important;
+  font-size: 0.875rem !important;
+  line-height: 1.7 !important;
+  color: #e4e4e7 !important;
+  background: transparent !important;
+  padding: 0 !important;
+  border: none !important;
+}
+
+/* Syntax highlighting - Claude color scheme */
+.theme-claude .hljs-keyword,
+.theme-claude .token.keyword {
+  color: #c792ea !important;
+}
+
+.theme-claude .hljs-string,
+.theme-claude .token.string {
+  color: #c3e88d !important;
+}
+
+.theme-claude .hljs-function,
+.theme-claude .token.function {
+  color: #82aaff !important;
+}
+
+.theme-claude .hljs-number,
+.theme-claude .token.number {
+  color: #f78c6c !important;
+}
+
+.theme-claude .hljs-comment,
+.theme-claude .token.comment {
+  color: #676e95 !important;
+  font-style: italic;
+}
+
+.theme-claude .hljs-class,
+.theme-claude .token.class-name {
+  color: #ffcb6b !important;
+}
+
+.theme-claude .hljs-variable,
+.theme-claude .token.variable {
+  color: #f07178 !important;
+}
+
+.theme-claude .hljs-operator,
+.theme-claude .token.operator {
+  color: #89ddff !important;
+}
+
+.theme-claude .hljs-property,
+.theme-claude .token.property {
+  color: #80cbc4 !important;
+}
+
+/* Dark mode specific - maintain same styling */
+.theme-claude.dark .prose pre,
+.theme-claude.dark pre:has(code),
+.theme-claude.dark .hljs {
+  background: linear-gradient(135deg, #0d0d1a 0%, #0f1729 50%, #0a0a14 100%) !important;
+  border: 1px solid rgba(99, 102, 241, 0.3) !important;
+}
+
+/* Inline code in chat messages */
+.theme-claude .prose code:not(pre code),
+.theme-claude p code,
+.theme-claude li code {
+  background: rgba(99, 102, 241, 0.15) !important;
+  color: var(--color-accent-primary) !important;
+  padding: 2px 6px !important;
+  border-radius: 4px !important;
+  font-size: 0.9em !important;
+  font-weight: 500 !important;
+  border: 1px solid rgba(99, 102, 241, 0.2) !important;
+}
+
+/* Streaming animation for code blocks */
+.theme-claude pre.streaming,
+.theme-claude .hljs.streaming {
+  position: relative;
+  overflow: hidden;
+}
+
+.theme-claude pre.streaming::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #6366f1, transparent);
+  animation: streaming-indicator 1.5s ease-in-out infinite;
+}
+
+@keyframes streaming-indicator {
+  0%, 100% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(100%);
+  }
+}
+
+/* Code block copy button styling */
+.theme-claude pre .copy-button,
+.theme-claude .code-block-header button {
+  background: rgba(99, 102, 241, 0.2) !important;
+  border: 1px solid rgba(99, 102, 241, 0.3) !important;
+  color: #a5b4fc !important;
+  border-radius: 6px !important;
+  transition: all 0.2s ease !important;
+}
+
+.theme-claude pre .copy-button:hover,
+.theme-claude .code-block-header button:hover {
+  background: rgba(99, 102, 241, 0.4) !important;
+  color: #c7d2fe !important;
+}
+
+/* ========================================
+   CLAUDE-STYLE STREAMING ANIMATIONS
+   Beautiful typing and loading effects
+   ======================================== */
+
+/* Message streaming container */
+.theme-claude .message-streaming {
+  position: relative;
+}
+
+/* Typing cursor animation */
+.theme-claude .message-streaming::after {
+  content: '|';
+  animation: blink 1s step-end infinite;
+  color: var(--color-accent-primary);
+  font-weight: bold;
+  margin-left: 2px;
+}
+
+@keyframes blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+
+/* Text fade-in animation for new content */
+.theme-claude .message-streaming .fade-in-text {
+  animation: fadeInText 0.3s ease-out;
+}
+
+@keyframes fadeInText {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Thinking/Processing indicator */
+.theme-claude .thinking-indicator {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  background: linear-gradient(135deg,
+    rgba(217, 119, 6, 0.05) 0%,
+    rgba(234, 88, 12, 0.08) 100%
+  );
+  border-left: 3px solid var(--color-accent-primary);
+  border-radius: 0 12px 12px 0;
+  margin-bottom: 16px;
+  animation: slideInLeft 0.3s ease-out;
+}
+
+@keyframes slideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.theme-claude .thinking-indicator .spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid rgba(217, 119, 6, 0.2);
+  border-top-color: var(--color-accent-primary);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.theme-claude .thinking-indicator .text {
+  color: var(--color-accent-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+/* Shimmer effect for loading content */
+.theme-claude .shimmer-text {
+  background: linear-gradient(
+    90deg,
+    var(--color-text-primary) 0%,
+    rgba(217, 119, 6, 0.6) 50%,
+    var(--color-text-primary) 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: shimmerText 2s linear infinite;
+}
+
+@keyframes shimmerText {
+  0% { background-position: 200% center; }
+  100% { background-position: -200% center; }
+}
+
+/* Code block streaming effect */
+.theme-claude .code-streaming {
+  position: relative;
+  overflow: hidden;
+}
+
+.theme-claude .code-streaming::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg,
+    transparent 0%,
+    var(--color-accent-primary) 50%,
+    transparent 100%
+  );
+  animation: codeStreamProgress 1.5s ease-in-out infinite;
+}
+
+@keyframes codeStreamProgress {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+/* Line-by-line highlight effect */
+.theme-claude .code-line-new {
+  background: rgba(217, 119, 6, 0.1);
+  animation: lineHighlight 0.5s ease-out forwards;
+}
+
+@keyframes lineHighlight {
+  0% {
+    background: rgba(217, 119, 6, 0.3);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+/* Message entrance animation */
+.theme-claude .message-entrance {
+  animation: messageSlideIn 0.4s ease-out;
+}
+
+@keyframes messageSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Paragraph fade-in sequence */
+.theme-claude .paragraph-animate {
+  opacity: 0;
+  animation: paragraphFadeIn 0.4s ease-out forwards;
+}
+
+.theme-claude .paragraph-animate:nth-child(1) { animation-delay: 0.1s; }
+.theme-claude .paragraph-animate:nth-child(2) { animation-delay: 0.2s; }
+.theme-claude .paragraph-animate:nth-child(3) { animation-delay: 0.3s; }
+.theme-claude .paragraph-animate:nth-child(4) { animation-delay: 0.4s; }
+.theme-claude .paragraph-animate:nth-child(5) { animation-delay: 0.5s; }
+
+@keyframes paragraphFadeIn {
+  to {
+    opacity: 1;
+  }
+}
+
+/* Smooth scroll indicator */
+.theme-claude .scroll-to-bottom {
+  position: fixed;
+  bottom: 100px;
+  right: 24px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--color-accent-primary);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.3);
+  cursor: pointer;
+  animation: bounceDown 2s ease-in-out infinite;
+  transition: all 0.2s ease;
+}
+
+.theme-claude .scroll-to-bottom:hover {
+  transform: scale(1.1);
+  box-shadow: 0 6px 20px rgba(217, 119, 6, 0.4);
+}
+
+@keyframes bounceDown {
+  0%, 20%, 50%, 80%, 100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(8px);
+  }
+  60% {
+    transform: translateY(4px);
+  }
+}
+
+/* Token counter animation */
+.theme-claude .token-counter {
+  font-variant-numeric: tabular-nums;
+  transition: all 0.3s ease;
+}
+
+.theme-claude .token-counter.updating {
+  color: var(--color-accent-primary);
+  transform: scale(1.05);
+}
+
+/* Response completion animation */
+.theme-claude .response-complete {
+  animation: completeGlow 0.5s ease-out;
+}
+
+@keyframes completeGlow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 20px 5px rgba(5, 150, 105, 0.2);
+  }
+  100% {
+    box-shadow: none;
+  }
+}
+
+/* ============================================
+   STREAMING ACTIVE INDICATOR
+   Shows while LangGraph/AI is still processing
+   ============================================ */
+
+.streaming-active-indicator {
+  padding: 8px 12px;
+  background: linear-gradient(135deg,
+    rgba(99, 102, 241, 0.08) 0%,
+    rgba(139, 92, 246, 0.08) 50%,
+    rgba(168, 85, 247, 0.08) 100%);
+  border-radius: 12px;
+  border-left: 3px solid;
+  border-image: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #a855f7 100%) 1;
+}
+
+.dark .streaming-active-indicator {
+  background: linear-gradient(135deg,
+    rgba(99, 102, 241, 0.15) 0%,
+    rgba(139, 92, 246, 0.15) 50%,
+    rgba(168, 85, 247, 0.15) 100%);
+}
+
+/* Claude theme - Orange/Amber colors */
+.theme-claude .streaming-active-indicator {
+  background: linear-gradient(135deg,
+    rgba(217, 119, 6, 0.08) 0%,
+    rgba(234, 88, 12, 0.08) 50%,
+    rgba(245, 158, 11, 0.08) 100%);
+  border-image: linear-gradient(135deg, #D97706 0%, #EA580C 50%, #F59E0B 100%) 1;
+}
+
+.dark.theme-claude .streaming-active-indicator {
+  background: linear-gradient(135deg,
+    rgba(217, 119, 6, 0.15) 0%,
+    rgba(234, 88, 12, 0.15) 50%,
+    rgba(245, 158, 11, 0.15) 100%);
+}
+
+/* Streaming dots - bouncing animation */
+.streaming-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #a855f7 100%);
+  box-shadow: 0 0 8px rgba(99, 102, 241, 0.5);
+  animation: streaming-bounce 1.4s ease-in-out infinite;
+}
+
+.streaming-dot:nth-child(1) {
+  animation-delay: 0s;
+}
+
+.streaming-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.streaming-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+/* Claude theme dots */
+.theme-claude .streaming-dot {
+  background: linear-gradient(135deg, #D97706 0%, #EA580C 50%, #F59E0B 100%);
+  box-shadow: 0 0 8px rgba(217, 119, 6, 0.5);
+}
+
+@keyframes streaming-bounce {
+  0%, 60%, 100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  30% {
+    transform: translateY(-8px);
+    opacity: 0.7;
+  }
+}
+
+/* Dark mode adjustments */
+.dark .streaming-dot {
+  box-shadow: 0 0 12px rgba(99, 102, 241, 0.6);
+}
+
+.dark.theme-claude .streaming-dot {
+  box-shadow: 0 0 12px rgba(217, 119, 6, 0.6);
+}

@@ -6,12 +6,14 @@ import uuid
 
 from open_webui.internal.db import Base, get_db
 from open_webui.env import SRC_LOG_LEVELS
+from open_webui.config import DATABASE_URL
 
 from open_webui.models.files import FileMetadataResponse
 
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import BigInteger, Column, String, Text, JSON, func
+from sqlalchemy.dialects.postgresql import JSONB
 
 
 log = logging.getLogger(__name__)
@@ -128,11 +130,15 @@ class GroupTable:
 
     def get_groups_by_member_id(self, user_id: str) -> list[GroupModel]:
         with get_db() as db:
+            # Use jsonb_array_length for PostgreSQL, json_array_length for SQLite
+            is_postgresql = DATABASE_URL and DATABASE_URL.startswith("postgresql://")
+            array_length_func = func.jsonb_array_length if is_postgresql else func.json_array_length
+
             return [
                 GroupModel.model_validate(group)
                 for group in db.query(Group)
                 .filter(
-                    func.json_array_length(Group.user_ids) > 0
+                    array_length_func(Group.user_ids) > 0
                 )  # Ensure array exists
                 .filter(
                     Group.user_ids.cast(String).like(f'%"{user_id}"%')

@@ -143,6 +143,14 @@
 	};
 
 	onMount(async () => {
+		// Apply theme style from localStorage (ensure it persists on refresh)
+		const savedThemeStyle = localStorage.getItem('themeStyle');
+		if (savedThemeStyle) {
+			document.body.classList.remove('theme-default', 'theme-claude');
+			document.body.classList.add(`theme-${savedThemeStyle}`);
+			console.log('[App Layout] Applied theme style from localStorage:', savedThemeStyle);
+		}
+
 		if ($user === undefined || $user === null) {
 			await goto('/auth');
 			return;
@@ -324,6 +332,7 @@
 	<div class="app relative">
 		<div
 			class=" text-gray-700 dark:text-gray-100 bg-white dark:bg-gray-900 h-screen max-h-[100dvh] overflow-auto flex flex-row justify-end"
+			style="background: var(--color-bg-primary, transparent);"
 		>
 			{#if !['user', 'admin'].includes($user?.role)}
 				<AccountPending />

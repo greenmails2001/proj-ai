@@ -10,6 +10,7 @@
 
 	import AdvancedParams from './Advanced/AdvancedParams.svelte';
 	import Textarea from '$lib/components/common/Textarea.svelte';
+	import ThemeStyleSelector from '$lib/components/settings/ThemeStyleSelector.svelte';
 	export let saveSettings: Function;
 	export let getModels: Function;
 
@@ -215,6 +216,10 @@
 						<option value="rose-pine-dawn light">🌷 {$i18n.t('Rosé Pine Dawn')}</option> -->
 					</select>
 				</div>
+			</div>
+
+			<div class="mt-4 mb-2">
+				<ThemeStyleSelector />
 			</div>
 
 			<div class=" flex w-full justify-between">
