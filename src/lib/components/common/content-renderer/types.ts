@@ -46,6 +46,7 @@ export interface CodeBlockConfig {
 	showLineNumbers?: boolean;
 	showCopyButton?: boolean;
 	showExecuteButton?: boolean;
+	showSaveButton?: boolean;
 	highlightLines?: number[];
 	maxHeight?: string;
 	collapsible?: boolean;
@@ -60,10 +61,11 @@ export interface CodeExecutionResult {
 }
 
 export type SupportedLanguage =
-	| 'javascript' | 'typescript' | 'python' | 'sql' | 'bash' | 'shell'
+	| 'javascript' | 'typescript' | 'python' | 'py' | 'sql' | 'bash' | 'shell'
 	| 'json' | 'yaml' | 'xml' | 'html' | 'css' | 'scss'
 	| 'java' | 'c' | 'cpp' | 'csharp' | 'go' | 'rust' | 'ruby' | 'php'
-	| 'markdown' | 'mermaid' | 'vega' | 'plaintext';
+	| 'markdown' | 'mermaid' | 'vega' | 'vega-lite' | 'plaintext'
+	| 'svg' | string; // Allow any string for flexibility
 
 // ============================================================
 // Blockquote Types

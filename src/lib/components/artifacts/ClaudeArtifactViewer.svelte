@@ -25,6 +25,7 @@
 	import ClaudeSandbox from './ClaudeSandbox.svelte';
 	import DashboardCanvas from './DashboardCanvas.svelte';
 	import MermaidDiagram from './MermaidDiagram.svelte';
+	import BpmnArtifact from '$custom/BpmnArtifact.svelte';
 
 	export let darkMode: boolean = false;
 	export let allowSameOrigin: boolean = false;
@@ -177,6 +178,12 @@
 						<DashboardCanvas artifact={$selectedArtifact} />
 					{:else if $selectedArtifact.type === 'text/mermaid'}
 						<MermaidDiagram artifact={$selectedArtifact} {darkMode} />
+					{:else if $selectedArtifact.type === 'application/vnd.bpmn+xml'}
+						<BpmnArtifact
+							bpmnXml={$selectedArtifact.content}
+							nodeStates={$selectedArtifact.metadata || {}}
+							title={$selectedArtifact.title}
+						/>
 					{:else}
 						<div class="unsupported-type p-4 bg-yellow-50 dark:bg-yellow-900/20
                                     border border-yellow-200 dark:border-yellow-800 rounded-lg">

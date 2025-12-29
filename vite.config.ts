@@ -1,5 +1,6 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
+import path from 'path';
 
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 
@@ -16,6 +17,21 @@ export default defineConfig({
 			]
 		})
 	],
+	resolve: {
+		alias: {
+			'y-protocols/awareness': path.resolve('node_modules/y-protocols/awareness.js'),
+			'y-protocols': path.resolve('node_modules/y-protocols'),
+			// AG Grid 35+ uses package.json exports, no alias needed
+			// Custom components overlay path (inside Docker container: /app/custom/components)
+			$custom: path.resolve(__dirname, 'custom/components')
+		}
+	},
+	optimizeDeps: {
+		include: ['yjs', 'y-prosemirror'],
+		esbuildOptions: {
+			resolveExtensions: ['.js', '.mjs', '.ts']
+		}
+	},
 	define: {
 		APP_VERSION: JSON.stringify(process.env.npm_package_version),
 		APP_BUILD_HASH: JSON.stringify(process.env.APP_BUILD_HASH || 'dev-build')
@@ -35,6 +51,11 @@ export default defineConfig({
 		port: 5173,
 		// ✅ 20251020: Thêm dòng này
 		allowedHosts: true,
+		// ✅ Allow serving files from custom directory
+		fs: {
+			allow: ['.', '../custom', 'custom', '/app/custom'],
+			strict: false
+		},
 		// ✅ Khi truy cập qua domain/proxy, set origin khớp URL public
 		origin: 'http://webai.hbcg.vn:7900',
 		// ✅ Đảm bảo HMR websocket trỏ đúng về domain ngoài

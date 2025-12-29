@@ -309,6 +309,67 @@ Custom tree grid với ARIA accessibility.
 />
 ```
 
+## 🗄️ Database Configuration (NEW)
+
+Components can load default props from database, allowing admins to customize behavior without code changes.
+
+### Enable Database Config
+
+```svelte
+<script>
+  import WebUIGrid from '$lib/components/common/WebUIGrid.svelte';
+</script>
+
+<!-- With useDbConfig=true, defaults load from Admin > UI Components -->
+<WebUIGrid
+  gridId="my-grid"
+  columnDefs={columns}
+  rowData={data}
+  useDbConfig={true}
+  on:configLoaded={(e) => console.log('Config loaded:', e.detail.config)}
+/>
+```
+
+### Using Config Loader Directly
+
+```typescript
+import { fetchConfigByType, mergeGridProps } from '$lib/ui';
+
+// Fetch configuration for grid components
+const gridConfig = await fetchConfigByType('grid');
+
+// Merge database defaults with your props
+const mergedProps = mergeGridProps(gridConfig, {
+  rowHeight: 40,  // This overrides database default
+  // Other props use database defaults
+});
+```
+
+### Admin Configuration
+
+Visit **Admin Panel > UI Components** to:
+- View/edit default props for WebUIGrid and WebUITreeGrid
+- Configure theme settings (colors, icons)
+- Enable/disable features
+- Export configuration
+
+### Database Tables
+
+| Table | Description |
+|-------|-------------|
+| `ui_component_config` | Component default configurations |
+| `ui_component_instance` | Per-instance overrides (future) |
+
+### API Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/ui-components/` | List all components |
+| GET | `/api/v1/ui-components/{id}` | Get component by ID |
+| GET | `/api/v1/ui-components/type/{type}` | Get component by type (grid/treegrid) |
+| PATCH | `/api/v1/ui-components/{id}/props` | Update default props |
+| PATCH | `/api/v1/ui-components/{id}/theme` | Update theme config |
+
 ## 🎨 CSS Variables
 
 Thư viện inject các CSS variables sau:

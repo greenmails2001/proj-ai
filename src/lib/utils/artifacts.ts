@@ -24,7 +24,8 @@ export interface ArtifactAttributes {
 		| 'application/vnd.react'
 		| 'application/vnd.chart'
 		| 'application/vnd.code'
-		| 'application/json';
+		| 'application/json'
+		| 'application/vnd.bpmn+xml';
 	title: string;
 	language?: string;
 }
@@ -38,6 +39,7 @@ export interface Artifact {
 	language?: string;
 	createdAt: Date;
 	version: number;
+	metadata?: Record<string, any>; // For BPMN NODE_STATES and other artifact-specific data
 }
 
 /**
@@ -89,6 +91,14 @@ export function extractArtifacts(text: string): {
 			version: 1
 		};
 
+		// Extract BPMN-specific metadata if applicable
+		if (artifact.type === 'application/vnd.bpmn+xml') {
+			const nodeStates = extractBpmnNodeStates(rawContent);
+			if (nodeStates) {
+				artifact.metadata = { nodeStates };
+			}
+		}
+
 		artifacts.push(artifact);
 
 		// Remove directive from text
@@ -117,6 +127,44 @@ function parseAttributes(attrString: string): Record<string, string> {
 	}
 
 	return attrs;
+}
+
+/**
+ * Extract NODE_STATES from BPMN XML HTML comment
+ *
+ * Searches for <!-- NODE_STATES: {...} --> comment in BPMN XML content
+ * and parses the JSON object containing node states.
+ *
+ * Example:
+ * <!-- NODE_STATES: {"node_123": "completed", "node_456": "active"} -->
+ *
+ * @param bpmnXml - BPMN XML content with embedded NODE_STATES comment
+ * @returns Parsed node states object, or null if not found or invalid
+ */
+export function extractBpmnNodeStates(bpmnXml: string): Record<string, string> | null {
+	try {
+		// Match HTML comment with NODE_STATES: followed by JSON object
+		const nodeStatesRegex = /<!--\s*NODE_STATES:\s*(\{[^}]*\})\s*-->/;
+		const match = bpmnXml.match(nodeStatesRegex);
+
+		if (!match || !match[1]) {
+			return null;
+		}
+
+		// Parse JSON object from comment
+		const nodeStates = JSON.parse(match[1]);
+
+		// Validate it's an object with string keys and values
+		if (typeof nodeStates !== 'object' || nodeStates === null) {
+			console.warn('NODE_STATES is not a valid object');
+			return null;
+		}
+
+		return nodeStates;
+	} catch (error) {
+		console.warn('Failed to parse NODE_STATES from BPMN XML:', error);
+		return null;
+	}
 }
 
 /**
@@ -234,6 +282,8 @@ function getFileExtension(type: ArtifactAttributes['type']): string {
 			return 'csv';
 		case 'image/svg+xml':
 			return 'svg';
+		case 'application/vnd.bpmn+xml':
+			return 'bpmn';
 		case 'application/vnd.svelte.dashboard':
 		case 'application/vnd.chart':
 		case 'application/json':
@@ -262,6 +312,8 @@ function getMimeType(type: ArtifactAttributes['type']): string {
 			return 'text/plain';
 		case 'image/svg+xml':
 			return 'image/svg+xml';
+		case 'application/vnd.bpmn+xml':
+			return 'application/xml';
 		case 'application/vnd.svelte.dashboard':
 		case 'application/vnd.chart':
 		case 'application/json':
@@ -300,6 +352,7 @@ export function isValidArtifactType(type: string): type is ArtifactAttributes['t
 		'application/vnd.react',
 		'application/vnd.chart',
 		'application/vnd.code',
-		'application/json'
+		'application/json',
+		'application/vnd.bpmn+xml'
 	].includes(type);
 }

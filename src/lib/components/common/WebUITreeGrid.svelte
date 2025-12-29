@@ -11,11 +11,12 @@
 	 * - Path navigation (breadcrumb, find by path)
 	 * - Custom theming with CSS variables
 	 * - Type-ahead search
+	 * - Database-driven configuration (NEW in v2.1.0)
 	 *
 	 * @see https://www.ag-grid.com/javascript-data-grid/tree-data/
 	 * @see https://www.w3.org/WAI/ARIA/apg/patterns/treeview/
 	 * @author HBC AI Team
-	 * @version 2.0.0
+	 * @version 2.1.0
 	 */
 	import { onMount, onDestroy, createEventDispatcher, tick } from 'svelte';
 	import {
@@ -29,11 +30,29 @@
 	} from 'ag-grid-community';
 	import 'ag-grid-community/styles/ag-grid.css';
 	import 'ag-grid-community/styles/ag-theme-quartz.css';
+	import {
+		fetchConfigByType,
+		mergeTreeGridProps,
+		DEFAULT_TREEGRID_PROPS,
+		onConfigUpdate,
+		type UIComponentConfig
+	} from '$lib/ui';
 
 	// Register AG Grid modules
 	ModuleRegistry.registerModules([AllCommunityModule]);
 
 	const dispatch = createEventDispatcher();
+
+	// ==================== Database Config ====================
+
+	/** Load default props from database (Admin UI Components settings) */
+	export let useDbConfig: boolean = false;
+
+	/** Database config (loaded internally or passed from parent) */
+	let dbConfig: UIComponentConfig | null = null;
+
+	/** Config loading state */
+	let configLoading = false;
 
 	// ==================== Props ====================
 
@@ -109,6 +128,20 @@
 	/** Theme accent color (CSS color value) */
 	export let accentColor: string = '#3b82f6';
 
+	// ==================== Phase 2 Features ====================
+
+	/** Enable lazy loading of children */
+	export let lazyLoad: boolean = false;
+
+	/** Function to load children dynamically */
+	export let loadChildren: ((parentId: string) => Promise<any[]>) | null = null;
+
+	/** Enable drag and drop reordering */
+	export let enableDragDrop: boolean = false;
+
+	/** Callback when node order changed */
+	export let onOrderChanged: ((newOrder: any[]) => void) | null = null;
+
 	/** Custom theme overrides */
 	export let themeOverrides: {
 		backgroundColor?: string;
@@ -133,6 +166,13 @@
 	let expandedNodes: Set<string> = new Set();
 	let collapsedNodes: Set<string> = new Set();
 	let selectedNodeId: string | null = null;
+	let loadingNodes: Set<string> = new Set(); // Nodes currently loading children
+	let lazyLoadedNodes: Set<string> = new Set(); // Nodes that have loaded children
+
+	// Drag and drop state
+	let draggedNodeId: string | null = null;
+	let dropTargetNodeId: string | null = null;
+	let dropPosition: 'before' | 'after' | 'inside' | null = null;
 	let focusedNodeId: string | null = null;
 	let flattenedData: any[] = [];
 
@@ -465,13 +505,46 @@
 
 	// ==================== Toggle Expand/Collapse ====================
 
-	function toggleNode(nodeId: string, forceState?: boolean): void {
+	async function toggleNode(nodeId: string, forceState?: boolean): Promise<void> {
 		const node = flattenedData.find((n) => n._treeNodeId === nodeId);
 		if (!node || !node._treeHasChildren) return;
 
 		const shouldExpand = forceState !== undefined ? forceState : !node._treeIsExpanded;
 
 		if (shouldExpand) {
+			// Check if we need to lazy load children
+			if (lazyLoad && loadChildren && !lazyLoadedNodes.has(nodeId)) {
+				loadingNodes.add(nodeId);
+				loadingNodes = loadingNodes; // Trigger reactivity
+
+				try {
+					const children = await loadChildren(nodeId);
+
+					// Add loaded children to rowData
+					if (children && children.length > 0) {
+						// Insert children after parent
+						const parentIndex = rowData.findIndex(item => String(item[nodeIdField]) === nodeId);
+						if (parentIndex >= 0) {
+							rowData = [
+								...rowData.slice(0, parentIndex + 1),
+								...children,
+								...rowData.slice(parentIndex + 1)
+							];
+						}
+					}
+
+					lazyLoadedNodes.add(nodeId);
+				} catch (error) {
+					console.error('WebUITreeGrid: Failed to load children', error);
+					dispatch('lazyLoadError', { nodeId, error });
+					loadingNodes.delete(nodeId);
+					return;
+				} finally {
+					loadingNodes.delete(nodeId);
+					loadingNodes = loadingNodes; // Trigger reactivity
+				}
+			}
+
 			expandedNodes.add(nodeId);
 			collapsedNodes.delete(nodeId);
 		} else {
@@ -595,22 +668,36 @@
 				const posInSet = data._treePosInSet || 1;
 
 				const indent = depth * indentSize;
+				const isLoading = loadingNodes.has(nodeId);
+
+				// Build drag handle (if drag-drop enabled)
+				let dragHandle = '';
+				if (enableDragDrop) {
+					dragHandle = `<span class="tree-drag-handle" draggable="true" data-node-id="${nodeId}" style="cursor:move;margin-right:4px;color:var(--webui-tree-border);display:inline-flex;align-items:center;justify-content:center;min-width:16px;">⋮⋮</span>`;
+				}
 
 				// Build expand/collapse button with ARIA
 				let toggleBtn = '';
 				if (hasChildren) {
-					const arrowIcon = useSvgIcons
-						? (isExpanded ? svgIcons.expandArrow : svgIcons.collapseArrow)
-						: (isExpanded ? icons.expandArrow : icons.collapseArrow);
+					if (isLoading) {
+						// Show loading spinner
+						toggleBtn = `<span class="tree-loading" style="margin-right:4px;display:inline-flex;align-items:center;justify-content:center;min-width:16px;min-height:16px;">
+							<span class="mini-spinner"></span>
+						</span>`;
+					} else {
+						const arrowIcon = useSvgIcons
+							? (isExpanded ? svgIcons.expandArrow : svgIcons.collapseArrow)
+							: (isExpanded ? icons.expandArrow : icons.collapseArrow);
 
-					toggleBtn = `<button
-						class="tree-toggle"
-						data-node-id="${nodeId}"
-						aria-expanded="${isExpanded}"
-						aria-label="${isExpanded ? 'Collapse' : 'Expand'} ${label}"
-						tabindex="-1"
-						style="cursor:pointer;margin-right:4px;font-size:10px;background:none;border:none;padding:2px;color:inherit;display:inline-flex;align-items:center;justify-content:center;min-width:16px;min-height:16px;"
-					>${arrowIcon}</button>`;
+						toggleBtn = `<button
+							class="tree-toggle"
+							data-node-id="${nodeId}"
+							aria-expanded="${isExpanded}"
+							aria-label="${isExpanded ? 'Collapse' : 'Expand'} ${label}"
+							tabindex="-1"
+							style="cursor:pointer;margin-right:4px;font-size:10px;background:none;border:none;padding:2px;color:inherit;display:inline-flex;align-items:center;justify-content:center;min-width:16px;min-height:16px;"
+						>${arrowIcon}</button>`;
+					}
 				} else {
 					const dotIcon = useSvgIcons ? svgIcons.dot : '•';
 					toggleBtn = `<span style="margin-right:4px;color:var(--webui-tree-border);display:inline-flex;align-items:center;justify-content:center;min-width:16px;">${dotIcon}</span>`;
@@ -643,7 +730,8 @@
 					${tooltip}
 					style="padding-left:${indent}px;display:flex;align-items:center;white-space:nowrap;height:100%;"
 					data-path="${path}"
-				>${toggleBtn}${icon}<span class="tree-label">${label}</span></div>`;
+					data-node-id="${nodeId}"
+				>${dragHandle}${toggleBtn}${icon}<span class="tree-label">${label}</span></div>`;
 			}
 		};
 
@@ -807,6 +895,168 @@
 		}, 100);
 	}
 
+	// ==================== Drag & Drop Handlers ====================
+
+	function handleDragStart(event: DragEvent): void {
+		if (!enableDragDrop) return;
+
+		const target = event.target as HTMLElement;
+		const dragHandle = target.closest('.tree-drag-handle');
+		if (!dragHandle) return;
+
+		const nodeId = dragHandle.getAttribute('data-node-id');
+		if (nodeId) {
+			draggedNodeId = nodeId;
+			event.dataTransfer!.effectAllowed = 'move';
+			event.dataTransfer!.setData('text/plain', nodeId);
+
+			// Add dragging class
+			setTimeout(() => {
+				const row = target.closest('.ag-row');
+				if (row) row.classList.add('tree-dragging');
+			}, 0);
+		}
+	}
+
+	function handleDragOver(event: DragEvent): void {
+		if (!enableDragDrop || !draggedNodeId) return;
+
+		event.preventDefault();
+		event.dataTransfer!.dropEffect = 'move';
+
+		const target = event.target as HTMLElement;
+		const cellDiv = target.closest('[data-node-id]') as HTMLElement;
+		if (!cellDiv) return;
+
+		const targetNodeId = cellDiv.getAttribute('data-node-id');
+		if (!targetNodeId || targetNodeId === draggedNodeId) return;
+
+		// Determine drop position based on mouse Y position
+		const rect = cellDiv.getBoundingClientRect();
+		const relativeY = event.clientY - rect.top;
+		const height = rect.height;
+
+		if (relativeY < height * 0.25) {
+			dropPosition = 'before';
+		} else if (relativeY > height * 0.75) {
+			dropPosition = 'after';
+		} else {
+			dropPosition = 'inside';
+		}
+
+		dropTargetNodeId = targetNodeId;
+
+		// Update visual feedback
+		updateDropIndicator(cellDiv, dropPosition);
+	}
+
+	function handleDragLeave(event: DragEvent): void {
+		if (!enableDragDrop) return;
+
+		const target = event.target as HTMLElement;
+		const cellDiv = target.closest('[data-node-id]');
+		if (cellDiv) {
+			cellDiv.classList.remove('drop-before', 'drop-after', 'drop-inside');
+		}
+	}
+
+	function handleDrop(event: DragEvent): void {
+		if (!enableDragDrop || !draggedNodeId || !dropTargetNodeId) return;
+
+		event.preventDefault();
+
+		// Remove visual feedback
+		cleanupDragIndicators();
+
+		// Perform the reorder
+		performNodeReorder(draggedNodeId, dropTargetNodeId, dropPosition!);
+
+		// Reset state
+		draggedNodeId = null;
+		dropTargetNodeId = null;
+		dropPosition = null;
+	}
+
+	function handleDragEnd(event: DragEvent): void {
+		if (!enableDragDrop) return;
+
+		cleanupDragIndicators();
+		draggedNodeId = null;
+		dropTargetNodeId = null;
+		dropPosition = null;
+	}
+
+	function updateDropIndicator(element: HTMLElement, position: 'before' | 'after' | 'inside'): void {
+		// Remove all previous indicators
+		document.querySelectorAll('.drop-before, .drop-after, .drop-inside').forEach(el => {
+			el.classList.remove('drop-before', 'drop-after', 'drop-inside');
+		});
+
+		// Add new indicator
+		element.classList.add(`drop-${position}`);
+	}
+
+	function cleanupDragIndicators(): void {
+		document.querySelectorAll('.tree-dragging').forEach(el => {
+			el.classList.remove('tree-dragging');
+		});
+		document.querySelectorAll('.drop-before, .drop-after, .drop-inside').forEach(el => {
+			el.classList.remove('drop-before', 'drop-after', 'drop-inside');
+		});
+	}
+
+	function performNodeReorder(draggedId: string, targetId: string, position: 'before' | 'after' | 'inside'): void {
+		// Find nodes
+		const draggedNode = rowData.find(item => String(item[nodeIdField]) === draggedId);
+		const targetNode = rowData.find(item => String(item[nodeIdField]) === targetId);
+
+		if (!draggedNode || !targetNode) return;
+
+		// Create new array with reordered nodes
+		let newRowData = [...rowData];
+
+		// Remove dragged node
+		newRowData = newRowData.filter(item => String(item[nodeIdField]) !== draggedId);
+
+		// Find insert position
+		const targetIndex = newRowData.findIndex(item => String(item[nodeIdField]) === targetId);
+		if (targetIndex === -1) return;
+
+		// Update parent ID based on position
+		if (position === 'inside') {
+			draggedNode[parentIdField] = targetNode[nodeIdField];
+		} else if (position === 'before' || position === 'after') {
+			draggedNode[parentIdField] = targetNode[parentIdField];
+		}
+
+		// Insert at new position
+		const insertIndex = position === 'after' ? targetIndex + 1 : targetIndex;
+		newRowData.splice(insertIndex, 0, draggedNode);
+
+		// Update rowData
+		rowData = newRowData;
+
+		// Rebuild tree
+		rebuildFlattenedData();
+		if (gridApi) {
+			gridApi.setGridOption('rowData', flattenedData);
+		}
+
+		// Notify parent
+		if (onOrderChanged) {
+			onOrderChanged(rowData);
+		}
+
+		dispatch('nodeReordered', {
+			draggedId,
+			targetId,
+			position,
+			newRowData: rowData
+		});
+
+		saveStateToStorage();
+	}
+
 	// ==================== Grid Options ====================
 
 	function buildGridOptions(): GridOptions {
@@ -836,6 +1086,15 @@
 				}
 
 				gridContainer?.addEventListener('keydown', handleKeyDown);
+
+				// Setup drag-drop listeners if enabled
+				if (enableDragDrop) {
+					gridContainer?.addEventListener('dragstart', handleDragStart);
+					gridContainer?.addEventListener('dragover', handleDragOver);
+					gridContainer?.addEventListener('dragleave', handleDragLeave);
+					gridContainer?.addEventListener('drop', handleDrop);
+					gridContainer?.addEventListener('dragend', handleDragEnd);
+				}
 
 				dispatch('gridReady', params);
 			},
@@ -981,6 +1240,228 @@
 		return breadcrumbPath;
 	}
 
+	/** Get current database config (if useDbConfig is enabled) */
+	export function getDbConfig(): UIComponentConfig | null {
+		return dbConfig;
+	}
+
+	/** Refresh config from database */
+	export async function refreshDbConfig(): Promise<void> {
+		await loadDbConfig();
+	}
+
+	// ==================== Phase 2 Tree Operations ====================
+
+	/** Expand a specific node */
+	export function expandNode(nodeId: string): void {
+		if (!expandedNodes.has(nodeId)) {
+			toggleNode(nodeId, true);
+		}
+	}
+
+	/** Collapse a specific node */
+	export function collapseNode(nodeId: string): void {
+		if (expandedNodes.has(nodeId)) {
+			toggleNode(nodeId, false);
+		}
+	}
+
+	/** Get list of expanded node IDs */
+	export function getExpandedNodes(): string[] {
+		return Array.from(expandedNodes);
+	}
+
+	/** Set expanded node IDs */
+	export function setExpandedNodes(nodeIds: string[]): void {
+		expandedNodes = new Set(nodeIds);
+		collapsedNodes.clear();
+		rebuildFlattenedData();
+		if (gridApi) {
+			gridApi.setGridOption('rowData', flattenedData);
+		}
+		saveStateToStorage();
+	}
+
+	/** Move a node to a new parent */
+	export function moveNode(nodeId: string, newParentId: string | null): void {
+		const node = rowData.find(item => String(item[nodeIdField]) === nodeId);
+		if (!node) return;
+
+		// Update parent ID
+		node[parentIdField] = newParentId;
+
+		// Rebuild tree
+		rebuildFlattenedData();
+		if (gridApi) {
+			gridApi.setGridOption('rowData', flattenedData);
+		}
+
+		dispatch('nodeMoved', { nodeId, newParentId });
+		saveStateToStorage();
+	}
+
+	/** Add a new node */
+	export function addNode(parentId: string | null, nodeData: any): void {
+		// Set parent ID
+		nodeData[parentIdField] = parentId;
+
+		// Add to rowData
+		rowData = [...rowData, nodeData];
+
+		// If parent is specified, mark it as having children and expand it
+		if (parentId) {
+			const parent = rowData.find(item => String(item[nodeIdField]) === parentId);
+			if (parent) {
+				expandedNodes.add(parentId);
+				collapsedNodes.delete(parentId);
+			}
+		}
+
+		// Rebuild tree
+		rebuildFlattenedData();
+		if (gridApi) {
+			gridApi.setGridOption('rowData', flattenedData);
+		}
+
+		dispatch('nodeAdded', { parentId, nodeData });
+		saveStateToStorage();
+	}
+
+	/** Remove a node (and its children) */
+	export function removeNode(nodeId: string): void {
+		// Find node and all descendants
+		const nodeToRemove = rowData.find(item => String(item[nodeIdField]) === nodeId);
+		if (!nodeToRemove) return;
+
+		// Get all descendant IDs
+		function getDescendants(id: string): string[] {
+			const children = rowData.filter(item => String(item[parentIdField]) === id);
+			let descendants: string[] = children.map(child => String(child[nodeIdField]));
+
+			for (const child of children) {
+				descendants = descendants.concat(getDescendants(String(child[nodeIdField])));
+			}
+
+			return descendants;
+		}
+
+		const idsToRemove = [nodeId, ...getDescendants(nodeId)];
+
+		// Remove nodes
+		rowData = rowData.filter(item => !idsToRemove.includes(String(item[nodeIdField])));
+
+		// Rebuild tree
+		rebuildFlattenedData();
+		if (gridApi) {
+			gridApi.setGridOption('rowData', flattenedData);
+		}
+
+		dispatch('nodeRemoved', { nodeId, removedCount: idsToRemove.length });
+		saveStateToStorage();
+	}
+
+	/** Search tree and highlight results */
+	export function searchTree(query: string): any[] {
+		if (!query) return [];
+
+		const results: any[] = [];
+		const queryLower = query.toLowerCase();
+
+		for (const item of rowData) {
+			const label = String(item[labelField] || '').toLowerCase();
+			if (label.includes(queryLower)) {
+				results.push(item);
+
+				// Auto-expand to show this result
+				const nodeId = String(item[nodeIdField]);
+				expandToNode(nodeId);
+			}
+		}
+
+		return results;
+	}
+
+	/** Filter tree by predicate */
+	export function filterTree(predicate: (item: any) => boolean): void {
+		// This would require a more complex implementation
+		// For now, just dispatch event
+		dispatch('filterRequested', { predicate });
+	}
+
+	// ==================== Database Config Loading ====================
+
+	async function loadDbConfig(): Promise<void> {
+		if (!useDbConfig) return;
+
+		configLoading = true;
+		try {
+			dbConfig = await fetchConfigByType('treegrid');
+			if (dbConfig) {
+				// Apply database defaults to props that weren't explicitly set
+				const merged = mergeTreeGridProps(dbConfig, {
+					gridId,
+					ariaLabel,
+					columnDefs,
+					rowData,
+					nodeIdField,
+					parentIdField,
+					labelField,
+					rowHeight,
+					headerHeight,
+					height,
+					indentSize,
+					defaultExpandLevel,
+					showIcons,
+					icons,
+					useSvgIcons,
+					persistState,
+					rowSelection,
+					loading,
+					enableTypeAhead,
+					typeAheadDelay,
+					showBreadcrumb,
+					accentColor,
+					themeOverrides
+				});
+
+				// Update local props from merged config
+				// Only update if the prop wasn't explicitly set (still has default value)
+				if (rowHeight === 36 && merged.rowHeight !== 36) rowHeight = merged.rowHeight;
+				if (headerHeight === 40 && merged.headerHeight !== 40) headerHeight = merged.headerHeight;
+				if (height === '400px' && merged.height !== '400px') height = merged.height;
+				if (indentSize === 24 && merged.indentSize !== 24) indentSize = merged.indentSize;
+				if (defaultExpandLevel === 2 && merged.defaultExpandLevel !== 2)
+					defaultExpandLevel = merged.defaultExpandLevel;
+				if (accentColor === '#3b82f6' && merged.accentColor !== '#3b82f6')
+					accentColor = merged.accentColor;
+
+				// Apply theme config if available
+				const themeConfig = dbConfig.theme_config || {};
+				if (themeConfig.icons) {
+					icons = { ...icons, ...themeConfig.icons };
+				}
+
+				// Apply feature flags
+				const featureFlags = dbConfig.feature_flags || {};
+				if (featureFlags.keyboardNavigation === false) {
+					// Disable keyboard navigation
+				}
+				if (featureFlags.typeaheadSearch === false) {
+					enableTypeAhead = false;
+				}
+				if (featureFlags.breadcrumbPath === false) {
+					showBreadcrumb = false;
+				}
+
+				dispatch('configLoaded', { config: dbConfig });
+			}
+		} catch (e) {
+			console.warn('WebUITreeGrid: Failed to load config from database', e);
+		} finally {
+			configLoading = false;
+		}
+	}
+
 	// ==================== Reactive Updates ====================
 
 	$: if (rowData && rowData.length >= 0) {
@@ -992,9 +1473,28 @@
 
 	// ==================== Lifecycle ====================
 
-	onMount(() => {
+	// Subscription to config updates from Admin UI
+	let configUpdateUnsubscribe: (() => void) | null = null;
+
+	onMount(async () => {
 		setupDarkModeObserver();
 		loadStateFromStorage();
+
+		// Load database config first if enabled
+		if (useDbConfig) {
+			await loadDbConfig();
+
+			// Subscribe to config updates from Admin UI
+			configUpdateUnsubscribe = onConfigUpdate.subscribe((event) => {
+				if (event && event.componentType === 'treegrid') {
+					// Config was updated by Admin, refresh this component
+					loadDbConfig().then(() => {
+						dispatch('configReloaded', { config: dbConfig, trigger: 'adminUpdate' });
+					});
+				}
+			});
+		}
+
 		rebuildFlattenedData();
 
 		if (gridContainer) {
@@ -1003,6 +1503,11 @@
 	});
 
 	onDestroy(() => {
+		// Cleanup config update subscription
+		if (configUpdateUnsubscribe) {
+			configUpdateUnsubscribe();
+		}
+
 		captureScrollState();
 
 		if (darkModeObserver) {
@@ -1015,6 +1520,15 @@
 		}
 
 		gridContainer?.removeEventListener('keydown', handleKeyDown);
+
+		// Cleanup drag-drop listeners
+		if (enableDragDrop) {
+			gridContainer?.removeEventListener('dragstart', handleDragStart);
+			gridContainer?.removeEventListener('dragover', handleDragOver);
+			gridContainer?.removeEventListener('dragleave', handleDragLeave);
+			gridContainer?.removeEventListener('drop', handleDrop);
+			gridContainer?.removeEventListener('dragend', handleDragEnd);
+		}
 
 		if (scrollDebounceTimer) {
 			clearTimeout(scrollDebounceTimer);
@@ -1240,5 +1754,53 @@
 		:global(.webui-tree-grid .ag-row) {
 			transition: none;
 		}
+	}
+
+	/* ==================== Phase 2 Styles ==================== */
+
+	/* Mini loading spinner for lazy load */
+	:global(.webui-tree-grid .mini-spinner) {
+		display: inline-block;
+		width: 12px;
+		height: 12px;
+		border: 2px solid var(--webui-tree-border, #e5e7eb);
+		border-top-color: var(--webui-tree-accent, #3b82f6);
+		border-radius: 50%;
+		animation: spin 0.6s linear infinite;
+	}
+
+	/* Drag handle */
+	:global(.webui-tree-grid .tree-drag-handle) {
+		opacity: 0.4;
+		transition: opacity 0.15s ease;
+	}
+
+	:global(.webui-tree-grid .ag-row:hover .tree-drag-handle) {
+		opacity: 1;
+	}
+
+	/* Drag indicators */
+	:global(.webui-tree-grid .ag-row.tree-dragging) {
+		opacity: 0.5;
+		background: var(--webui-tree-hover, #e5e7eb) !important;
+	}
+
+	:global(.webui-tree-grid .drop-before) {
+		border-top: 2px solid var(--webui-tree-accent, #3b82f6);
+	}
+
+	:global(.webui-tree-grid .drop-after) {
+		border-bottom: 2px solid var(--webui-tree-accent, #3b82f6);
+	}
+
+	:global(.webui-tree-grid .drop-inside) {
+		background: rgba(59, 130, 246, 0.1) !important;
+		outline: 2px dashed var(--webui-tree-accent, #3b82f6);
+		outline-offset: -2px;
+	}
+
+	/* Dark mode drag indicators */
+	:global(.dark .webui-tree-grid .ag-row.tree-dragging) {
+		background: var(--webui-tree-hover, #4b5563) !important;
 	}
 </style>

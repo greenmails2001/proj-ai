@@ -6,6 +6,9 @@
 	import Source from './Source.svelte';
 	import { settings } from '$lib/stores';
 
+	// Import BpmnArtifact from custom components
+	import BpmnArtifact from '$custom/BpmnArtifact.svelte';
+
 	export let id: string;
 	export let token: Token;
 
@@ -17,6 +20,47 @@
 		html = DOMPurify.sanitize(token.text);
 	} else {
 		html = null;
+	}
+
+	/**
+	 * Parse BPMN artifact tag
+	 * Format: <bpmn id="..." title="..." nodeStates='...'>XML content</bpmn>
+	 */
+	function parseBpmnArtifact(text: string) {
+		const match = text.match(
+			/<bpmn\s+([^>]*)>([\s\S]*?)<\/bpmn>/i
+		);
+		if (!match) return null;
+
+		const [, attrs, content] = match;
+		const attrMap: Record<string, string> = {};
+
+		// Parse attributes
+		const attrRegex = /(\w+)=["']([^"']*)["']/g;
+		let attrMatch;
+		while ((attrMatch = attrRegex.exec(attrs)) !== null) {
+			attrMap[attrMatch[1]] = attrMatch[2];
+		}
+
+		// Parse nodeStates JSON if present
+		let nodeStates = {};
+		if (attrMap.nodeStates) {
+			try {
+				nodeStates = JSON.parse(attrMap.nodeStates);
+			} catch (e) {
+				console.warn('Invalid nodeStates JSON:', e);
+			}
+		}
+
+		return {
+			id: attrMap.id || 'bpmn-diagram',
+			title: attrMap.title || 'BPMN Process',
+			height: attrMap.height || '500px',
+			showControls: attrMap.showControls !== 'false',
+			showMinimap: attrMap.showMinimap === 'true',
+			nodeStates,
+			bpmnXml: content.trim()
+		};
 	}
 </script>
 
@@ -121,6 +165,22 @@
 		{/if}
 	{:else if token.text.includes(`<source_id`)}
 		<Source {id} {token} onClick={onSourceClick} />
+	{:else if token.text.includes('<bpmn')}
+		{@const bpmnData = parseBpmnArtifact(token.text)}
+		{#if bpmnData}
+			<div class="my-2">
+				<BpmnArtifact
+					bpmnXml={bpmnData.bpmnXml}
+					nodeStates={bpmnData.nodeStates}
+					title={bpmnData.title}
+					height={bpmnData.height}
+					showControls={bpmnData.showControls}
+					showMinimap={bpmnData.showMinimap}
+				/>
+			</div>
+		{:else}
+			{token.text}
+		{/if}
 	{:else}
 		{@const br = token.text.match(/<br\s*\/?>/)}
 		{#if br}

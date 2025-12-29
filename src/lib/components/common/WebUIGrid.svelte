@@ -8,9 +8,10 @@
 	 * - Auto-restore state on data refresh
 	 * - Dark mode support
 	 * - Virtual scrolling optimization
+	 * - Database-driven configuration (NEW in v1.1.0)
 	 *
 	 * @author HBC AI Team
-	 * @version 1.0.0
+	 * @version 1.1.0
 	 */
 	import { onMount, onDestroy, createEventDispatcher } from 'svelte';
 	import {
@@ -29,11 +30,29 @@
 	} from 'ag-grid-community';
 	import 'ag-grid-community/styles/ag-grid.css';
 	import 'ag-grid-community/styles/ag-theme-quartz.css';
+	import {
+		fetchConfigByType,
+		mergeGridProps,
+		DEFAULT_GRID_PROPS,
+		onConfigUpdate,
+		type UIComponentConfig
+	} from '$lib/ui';
 
 	// Register AG Grid modules
 	ModuleRegistry.registerModules([AllCommunityModule]);
 
 	const dispatch = createEventDispatcher();
+
+	// ==================== Database Config ====================
+
+	/** Load default props from database (Admin UI Components settings) */
+	export let useDbConfig: boolean = false;
+
+	/** Database config (loaded internally or passed from parent) */
+	let dbConfig: UIComponentConfig | null = null;
+
+	/** Config loading state */
+	let configLoading = false;
 
 	// ==================== Props ====================
 
@@ -485,6 +504,35 @@
 		});
 	}
 
+	/** Export to Excel with styling */
+	export async function exportToExcel(options?: import('./grid/utils').ExcelExportOptions): Promise<void> {
+		if (!gridApi) return;
+
+		const { exportToExcel: exportToExcelUtil } = await import('./grid/utils');
+		await exportToExcelUtil(gridApi, {
+			fileName: `${gridId}-export.xlsx`,
+			...options
+		});
+	}
+
+	/** Get current database config (if useDbConfig is enabled) */
+	export function getDbConfig(): UIComponentConfig | null {
+		return dbConfig;
+	}
+
+	/** Refresh config from database */
+	export async function refreshDbConfig(): Promise<void> {
+		await loadDbConfig();
+		// Re-create grid with new settings if needed
+		if (gridApi && dbConfig) {
+			// Apply theme config if available
+			const themeConfig = dbConfig.theme_config || {};
+			if (themeConfig.accentColor) {
+				gridContainer?.style.setProperty('--webui-grid-accent', themeConfig.accentColor);
+			}
+		}
+	}
+
 	// ==================== Reactive Updates ====================
 
 	$: if (gridApi && rowData) {
@@ -499,15 +547,83 @@
 		gridApi.setGridOption('columnDefs', columnDefs);
 	}
 
+	// ==================== Database Config Loading ====================
+
+	async function loadDbConfig(): Promise<void> {
+		if (!useDbConfig) return;
+
+		configLoading = true;
+		try {
+			dbConfig = await fetchConfigByType('grid');
+			if (dbConfig) {
+				// Apply database defaults to props that weren't explicitly set
+				const merged = mergeGridProps(dbConfig, {
+					gridId,
+					columnDefs,
+					rowData,
+					rowHeight,
+					headerHeight,
+					height,
+					rowSelection,
+					treeData,
+					nodeIdField,
+					defaultExpandLevel,
+					preserveState,
+					persistState,
+					scrollDebounce,
+					gridOptions,
+					loading
+				});
+
+				// Update local props from merged config
+				// Only update if the prop wasn't explicitly set (still has default value)
+				if (rowHeight === 36 && merged.rowHeight !== 36) rowHeight = merged.rowHeight;
+				if (headerHeight === 40 && merged.headerHeight !== 40) headerHeight = merged.headerHeight;
+				if (height === '400px' && merged.height !== '400px') height = merged.height;
+				if (scrollDebounce === 100 && merged.scrollDebounce !== 100)
+					scrollDebounce = merged.scrollDebounce;
+
+				dispatch('configLoaded', { config: dbConfig });
+			}
+		} catch (e) {
+			console.warn('WebUIGrid: Failed to load config from database', e);
+		} finally {
+			configLoading = false;
+		}
+	}
+
 	// ==================== Lifecycle ====================
 
-	onMount(() => {
+	// Subscription to config updates from Admin UI
+	let configUpdateUnsubscribe: (() => void) | null = null;
+
+	onMount(async () => {
+		// Load database config first if enabled
+		if (useDbConfig) {
+			await loadDbConfig();
+
+			// Subscribe to config updates from Admin UI
+			configUpdateUnsubscribe = onConfigUpdate.subscribe((event) => {
+				if (event && event.componentType === 'grid') {
+					// Config was updated by Admin, refresh this component
+					loadDbConfig().then(() => {
+						dispatch('configReloaded', { config: dbConfig, trigger: 'adminUpdate' });
+					});
+				}
+			});
+		}
+
 		if (gridContainer) {
 			createGrid(gridContainer, buildGridOptions());
 		}
 	});
 
 	onDestroy(() => {
+		// Cleanup config update subscription
+		if (configUpdateUnsubscribe) {
+			configUpdateUnsubscribe();
+		}
+
 		// Save state before destroy
 		captureCurrentState();
 

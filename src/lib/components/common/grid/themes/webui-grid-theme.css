@@ -1,0 +1,459 @@
+/**
+ * WebUI Grid Theme - AG Grid Enterprise Style with Claude Colors
+ *
+ * This theme maintains AG Grid Enterprise visual standards:
+ * - Same row height, font size, spacing
+ * - Same icons, checkboxes, inputs
+ * - Only color palette changed to Claude/WebUI brand colors
+ *
+ * Color Palette (Claude-inspired):
+ * - Primary: #D97706 (Orange)
+ * - Success: #10B981 (Green)
+ * - Warning: #F59E0B (Amber)
+ * - Error: #EF4444 (Red)
+ * - Info: #3B82F6 (Blue)
+ */
+
+/* ========== Base Theme Variables ========== */
+.ag-theme-webui {
+	/* === Layout (AG Grid Enterprise defaults) === */
+	--ag-grid-size: 6px;
+	--ag-row-height: 42px;
+	--ag-header-height: 48px;
+	--ag-row-group-indent-size: 28px;
+
+	/* === Typography (AG Grid Enterprise defaults) === */
+	--ag-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+	--ag-font-size: 14px;
+	--ag-icon-size: 16px;
+
+	/* === Spacing (AG Grid Enterprise defaults) === */
+	--ag-cell-horizontal-padding: 12px;
+	--ag-cell-widget-spacing: 8px;
+	--ag-widget-container-horizontal-padding: 12px;
+	--ag-widget-container-vertical-padding: 8px;
+
+	/* === Input Sizing (AG Grid Enterprise defaults) === */
+	--ag-input-height: 32px;
+	--ag-input-border-radius: 4px;
+
+	/* === Colors (Claude/WebUI Brand) === */
+	/* Primary */
+	--ag-active-color: #D97706;
+	--ag-foreground-color: #111827;
+	--ag-secondary-foreground-color: #6B7280;
+
+	/* Backgrounds */
+	--ag-background-color: #FFFFFF;
+	--ag-header-background-color: #F9FAFB;
+	--ag-subheader-background-color: #F3F4F6;
+	--ag-control-panel-background-color: #F9FAFB;
+	--ag-side-button-selected-background-color: #FEF3C7;
+
+	/* Rows */
+	--ag-odd-row-background-color: #FAFAFA;
+	--ag-row-hover-color: #FFF7ED;
+	--ag-selected-row-background-color: #FEF3C7;
+	--ag-range-selection-background-color: rgba(217, 119, 6, 0.2);
+	--ag-range-selection-border-color: #D97706;
+
+	/* Borders */
+	--ag-border-color: #E5E7EB;
+	--ag-secondary-border-color: #F3F4F6;
+	--ag-row-border-color: #F3F4F6;
+	--ag-header-column-separator-color: #D1D5DB;
+
+	/* Input */
+	--ag-input-border-color: #D1D5DB;
+	--ag-input-focus-border-color: #D97706;
+	--ag-input-focus-box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.15);
+	--ag-checkbox-checked-color: #D97706;
+	--ag-checkbox-unchecked-color: #D1D5DB;
+	--ag-toggle-button-on-background-color: #D97706;
+	--ag-toggle-button-off-background-color: #9CA3AF;
+
+	/* Misc */
+	--ag-chip-background-color: #FEF3C7;
+	--ag-invalid-color: #EF4444;
+	--ag-tooltip-background-color: #1F2937;
+
+	/* Card */
+	--ag-card-radius: 8px;
+	--ag-card-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+
+	/* Scrollbar */
+	--ag-scrollbar-color: rgba(107, 114, 128, 0.4);
+	--ag-scrollbar-hover-color: rgba(107, 114, 128, 0.6);
+}
+
+/* ========== Dark Theme Variables ========== */
+.ag-theme-webui-dark {
+	/* === Layout (Same as light) === */
+	--ag-grid-size: 6px;
+	--ag-row-height: 42px;
+	--ag-header-height: 48px;
+	--ag-row-group-indent-size: 28px;
+
+	/* === Typography (Same as light) === */
+	--ag-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+	--ag-font-size: 14px;
+	--ag-icon-size: 16px;
+
+	/* === Spacing (Same as light) === */
+	--ag-cell-horizontal-padding: 12px;
+	--ag-cell-widget-spacing: 8px;
+	--ag-widget-container-horizontal-padding: 12px;
+	--ag-widget-container-vertical-padding: 8px;
+
+	/* === Input Sizing (Same as light) === */
+	--ag-input-height: 32px;
+	--ag-input-border-radius: 4px;
+
+	/* === Colors (Dark Mode) === */
+	/* Primary */
+	--ag-active-color: #F59E0B;
+	--ag-foreground-color: #F3F4F6;
+	--ag-secondary-foreground-color: #9CA3AF;
+
+	/* Backgrounds */
+	--ag-background-color: #111827;
+	--ag-header-background-color: #1F2937;
+	--ag-subheader-background-color: #374151;
+	--ag-control-panel-background-color: #1F2937;
+	--ag-side-button-selected-background-color: #78350F;
+
+	/* Rows */
+	--ag-odd-row-background-color: #1F2937;
+	--ag-row-hover-color: #292524;
+	--ag-selected-row-background-color: #78350F;
+	--ag-range-selection-background-color: rgba(245, 158, 11, 0.25);
+	--ag-range-selection-border-color: #F59E0B;
+
+	/* Borders */
+	--ag-border-color: #374151;
+	--ag-secondary-border-color: #4B5563;
+	--ag-row-border-color: #374151;
+	--ag-header-column-separator-color: #4B5563;
+
+	/* Input */
+	--ag-input-border-color: #4B5563;
+	--ag-input-focus-border-color: #F59E0B;
+	--ag-input-focus-box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+	--ag-checkbox-checked-color: #F59E0B;
+	--ag-checkbox-unchecked-color: #4B5563;
+	--ag-toggle-button-on-background-color: #F59E0B;
+	--ag-toggle-button-off-background-color: #6B7280;
+
+	/* Misc */
+	--ag-chip-background-color: #78350F;
+	--ag-invalid-color: #F87171;
+	--ag-tooltip-background-color: #374151;
+
+	/* Scrollbar */
+	--ag-scrollbar-color: rgba(156, 163, 175, 0.3);
+	--ag-scrollbar-hover-color: rgba(156, 163, 175, 0.5);
+}
+
+/* ========== Component Styles ========== */
+
+/* Header */
+.ag-theme-webui .ag-header,
+.ag-theme-webui-dark .ag-header {
+	font-weight: 600;
+	text-transform: none;
+	letter-spacing: 0;
+}
+
+.ag-theme-webui .ag-header-cell,
+.ag-theme-webui-dark .ag-header-cell {
+	padding-left: var(--ag-cell-horizontal-padding);
+	padding-right: var(--ag-cell-horizontal-padding);
+}
+
+/* Header icons */
+.ag-theme-webui .ag-header-icon,
+.ag-theme-webui-dark .ag-header-icon {
+	color: var(--ag-secondary-foreground-color);
+}
+
+.ag-theme-webui .ag-header-cell:hover .ag-header-icon,
+.ag-theme-webui-dark .ag-header-cell:hover .ag-header-icon {
+	color: var(--ag-foreground-color);
+}
+
+/* Sort indicators */
+.ag-theme-webui .ag-sort-indicator-icon,
+.ag-theme-webui-dark .ag-sort-indicator-icon {
+	color: var(--ag-active-color);
+}
+
+/* Filter icon when active */
+.ag-theme-webui .ag-header-cell-filtered .ag-header-icon,
+.ag-theme-webui-dark .ag-header-cell-filtered .ag-header-icon {
+	color: var(--ag-active-color);
+}
+
+/* Rows */
+.ag-theme-webui .ag-row,
+.ag-theme-webui-dark .ag-row {
+	border-bottom: 1px solid var(--ag-row-border-color);
+	transition: background-color 0.15s ease;
+}
+
+.ag-theme-webui .ag-row-selected::before,
+.ag-theme-webui-dark .ag-row-selected::before {
+	content: none;
+}
+
+/* Cells */
+.ag-theme-webui .ag-cell,
+.ag-theme-webui-dark .ag-cell {
+	display: flex;
+	align-items: center;
+	line-height: 1.4;
+}
+
+.ag-theme-webui .ag-cell-focus,
+.ag-theme-webui-dark .ag-cell-focus {
+	outline: 2px solid var(--ag-active-color) !important;
+	outline-offset: -2px;
+}
+
+/* Checkbox */
+.ag-theme-webui .ag-checkbox-input-wrapper,
+.ag-theme-webui-dark .ag-checkbox-input-wrapper {
+	width: 18px;
+	height: 18px;
+}
+
+.ag-theme-webui .ag-checkbox-input-wrapper input,
+.ag-theme-webui-dark .ag-checkbox-input-wrapper input {
+	cursor: pointer;
+}
+
+.ag-theme-webui .ag-checkbox-input-wrapper.ag-checked::after,
+.ag-theme-webui-dark .ag-checkbox-input-wrapper.ag-checked::after {
+	color: white;
+}
+
+/* Inputs */
+.ag-theme-webui .ag-text-field-input,
+.ag-theme-webui-dark .ag-text-field-input {
+	border-radius: var(--ag-input-border-radius);
+	padding: 0 10px;
+}
+
+.ag-theme-webui .ag-text-field-input:focus,
+.ag-theme-webui-dark .ag-text-field-input:focus {
+	border-color: var(--ag-input-focus-border-color);
+	box-shadow: var(--ag-input-focus-box-shadow);
+}
+
+/* Select */
+.ag-theme-webui .ag-select,
+.ag-theme-webui-dark .ag-select {
+	border-radius: var(--ag-input-border-radius);
+}
+
+/* Buttons */
+.ag-theme-webui .ag-button,
+.ag-theme-webui-dark .ag-button {
+	border-radius: 4px;
+	font-weight: 500;
+}
+
+.ag-theme-webui .ag-standard-button,
+.ag-theme-webui-dark .ag-standard-button {
+	background-color: var(--ag-active-color);
+	color: white;
+	border: none;
+}
+
+.ag-theme-webui .ag-standard-button:hover,
+.ag-theme-webui-dark .ag-standard-button:hover {
+	background-color: #B45309;
+}
+
+/* Filter */
+.ag-theme-webui .ag-filter,
+.ag-theme-webui-dark .ag-filter {
+	padding: 12px;
+}
+
+.ag-theme-webui .ag-filter-toolpanel-header,
+.ag-theme-webui-dark .ag-filter-toolpanel-header {
+	font-weight: 600;
+}
+
+/* Menu */
+.ag-theme-webui .ag-menu,
+.ag-theme-webui-dark .ag-menu {
+	border-radius: 8px;
+	box-shadow: var(--ag-card-shadow);
+	overflow: hidden;
+}
+
+.ag-theme-webui .ag-menu-option-active,
+.ag-theme-webui-dark .ag-menu-option-active {
+	background-color: var(--ag-row-hover-color);
+}
+
+/* Tooltip */
+.ag-theme-webui .ag-tooltip,
+.ag-theme-webui-dark .ag-tooltip {
+	border-radius: 6px;
+	padding: 8px 12px;
+	font-size: 12px;
+}
+
+/* Loading overlay */
+.ag-theme-webui .ag-overlay-loading-center,
+.ag-theme-webui-dark .ag-overlay-loading-center {
+	background: var(--ag-background-color);
+	border-radius: 8px;
+	box-shadow: var(--ag-card-shadow);
+	padding: 20px 32px;
+}
+
+/* No rows overlay */
+.ag-theme-webui .ag-overlay-no-rows-center,
+.ag-theme-webui-dark .ag-overlay-no-rows-center {
+	color: var(--ag-secondary-foreground-color);
+	font-style: italic;
+}
+
+/* Pinned columns */
+.ag-theme-webui .ag-pinned-left-header,
+.ag-theme-webui .ag-pinned-right-header,
+.ag-theme-webui-dark .ag-pinned-left-header,
+.ag-theme-webui-dark .ag-pinned-right-header {
+	background-color: var(--ag-header-background-color);
+}
+
+.ag-theme-webui .ag-pinned-left-cols-container,
+.ag-theme-webui .ag-pinned-right-cols-container,
+.ag-theme-webui-dark .ag-pinned-left-cols-container,
+.ag-theme-webui-dark .ag-pinned-right-cols-container {
+	background-color: var(--ag-background-color);
+}
+
+/* Column resize handle */
+.ag-theme-webui .ag-header-cell-resize,
+.ag-theme-webui-dark .ag-header-cell-resize {
+	cursor: col-resize;
+}
+
+.ag-theme-webui .ag-header-cell-resize::after,
+.ag-theme-webui-dark .ag-header-cell-resize::after {
+	background-color: var(--ag-header-column-separator-color);
+}
+
+/* Group row */
+.ag-theme-webui .ag-group-expanded .ag-icon,
+.ag-theme-webui .ag-group-contracted .ag-icon,
+.ag-theme-webui-dark .ag-group-expanded .ag-icon,
+.ag-theme-webui-dark .ag-group-contracted .ag-icon {
+	color: var(--ag-active-color);
+}
+
+/* Drag handle */
+.ag-theme-webui .ag-drag-handle,
+.ag-theme-webui-dark .ag-drag-handle {
+	color: var(--ag-secondary-foreground-color);
+	cursor: grab;
+}
+
+.ag-theme-webui .ag-drag-handle:active,
+.ag-theme-webui-dark .ag-drag-handle:active {
+	cursor: grabbing;
+}
+
+/* Scrollbar styling */
+.ag-theme-webui ::-webkit-scrollbar,
+.ag-theme-webui-dark ::-webkit-scrollbar {
+	width: 8px;
+	height: 8px;
+}
+
+.ag-theme-webui ::-webkit-scrollbar-track,
+.ag-theme-webui-dark ::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+.ag-theme-webui ::-webkit-scrollbar-thumb,
+.ag-theme-webui-dark ::-webkit-scrollbar-thumb {
+	background: var(--ag-scrollbar-color);
+	border-radius: 4px;
+}
+
+.ag-theme-webui ::-webkit-scrollbar-thumb:hover,
+.ag-theme-webui-dark ::-webkit-scrollbar-thumb:hover {
+	background: var(--ag-scrollbar-hover-color);
+}
+
+/* ========== Pagination ========== */
+.ag-theme-webui .ag-paging-panel,
+.ag-theme-webui-dark .ag-paging-panel {
+	border-top: 1px solid var(--ag-border-color);
+	height: 48px;
+	padding: 0 16px;
+}
+
+.ag-theme-webui .ag-paging-button,
+.ag-theme-webui-dark .ag-paging-button {
+	color: var(--ag-foreground-color);
+	cursor: pointer;
+}
+
+.ag-theme-webui .ag-paging-button:hover:not(.ag-disabled),
+.ag-theme-webui-dark .ag-paging-button:hover:not(.ag-disabled) {
+	color: var(--ag-active-color);
+}
+
+/* ========== Status Bar ========== */
+.ag-theme-webui .ag-status-bar,
+.ag-theme-webui-dark .ag-status-bar {
+	border-top: 1px solid var(--ag-border-color);
+	background-color: var(--ag-subheader-background-color);
+	padding: 8px 16px;
+}
+
+/* ========== Tool Panel ========== */
+.ag-theme-webui .ag-tool-panel-wrapper,
+.ag-theme-webui-dark .ag-tool-panel-wrapper {
+	border-left: 1px solid var(--ag-border-color);
+}
+
+.ag-theme-webui .ag-side-bar,
+.ag-theme-webui-dark .ag-side-bar {
+	background-color: var(--ag-control-panel-background-color);
+}
+
+.ag-theme-webui .ag-side-button-button,
+.ag-theme-webui-dark .ag-side-button-button {
+	border-radius: 4px;
+	margin: 4px;
+}
+
+.ag-theme-webui .ag-side-button-button:hover,
+.ag-theme-webui-dark .ag-side-button-button:hover {
+	background-color: var(--ag-row-hover-color);
+}
+
+.ag-theme-webui .ag-selected .ag-side-button-button,
+.ag-theme-webui-dark .ag-selected .ag-side-button-button {
+	background-color: var(--ag-side-button-selected-background-color);
+	color: var(--ag-active-color);
+}
+
+/* ========== Charts ========== */
+.ag-theme-webui .ag-chart,
+.ag-theme-webui-dark .ag-chart {
+	border-radius: 8px;
+}
+
+/* ========== Animation ========== */
+.ag-theme-webui .ag-row-animation .ag-row,
+.ag-theme-webui-dark .ag-row-animation .ag-row {
+	transition: transform 0.4s, top 0.4s, height 0.1s;
+}

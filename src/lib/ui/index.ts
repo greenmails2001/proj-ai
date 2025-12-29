@@ -181,6 +181,36 @@ export {
 	generateScopedCSS
 } from './themes/css-generator';
 
+// ==================== Config Loader (Database Integration) ====================
+
+export {
+	// API functions
+	fetchAllConfigs,
+	fetchConfigById,
+	fetchConfigByType,
+	clearConfigCache,
+	invalidateConfig,
+
+	// Prop merging
+	mergeGridProps,
+	mergeTreeGridProps,
+	DEFAULT_GRID_PROPS,
+	DEFAULT_TREEGRID_PROPS,
+
+	// Reactive loader
+	createConfigLoader,
+
+	// Store
+	configStore,
+
+	// Config update broadcast (for Admin UI → Components communication)
+	onConfigUpdate,
+	notifyConfigUpdate,
+	refreshAndNotify
+} from './services/config-loader';
+
+export type { UIComponentConfig, ConfigLoaderState, ConfigUpdateEvent } from './services/config-loader';
+
 // ==================== Component Re-exports ====================
 
 // Note: Svelte components should be imported directly

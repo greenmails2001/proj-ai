@@ -8,19 +8,24 @@
 	 * - Configure component settings
 	 * - CRUD operations
 	 *
-	 * @version 1.0.0
+	 * Uses contentComponents store for persistence and
+	 * reactive updates across all consumers.
+	 *
+	 * @version 1.1.0
 	 */
 	import { onMount, getContext } from 'svelte';
 	import WebUIGrid from '$lib/components/common/WebUIGrid.svelte';
 	import type { ColDef } from 'ag-grid-community';
-	import type { ContentComponent, ContentCategory } from '$lib/components/common/content-renderer/types';
-
-	const i18n = getContext('i18n');
+	import type { ContentCategory } from '$lib/components/common/content-renderer/types';
+	import {
+		contentComponents,
+		type ExtendedComponent
+	} from '$lib/stores/contentComponents';
 
 	// ==================== State ====================
 
-	let components: ContentComponent[] = [];
-	let selectedComponent: ContentComponent | null = null;
+	let components: ExtendedComponent[] = [];
+	let selectedComponent: ExtendedComponent | null = null;
 	let loading = false;
 	let showEditModal = false;
 	let editMode: 'create' | 'edit' = 'create';
@@ -37,69 +42,8 @@
 		config: '{}'
 	};
 
-	// Default components data
-	const defaultComponents: ContentComponent[] = [
-		{
-			id: 'shared-table',
-			name: 'SharedTable',
-			description: 'Unified table renderer with export, sorting, scrolling',
-			category: 'container',
-			enabled: true,
-			order: 1,
-			config: {
-				striped: true,
-				bordered: true,
-				hoverable: true,
-				compact: false,
-				enableExport: true
-			},
-			createdAt: new Date('2025-12-14'),
-			updatedAt: new Date('2025-12-14')
-		},
-		{
-			id: 'shared-codeblock',
-			name: 'SharedCodeBlock',
-			description: 'Code block with syntax highlighting, copy, line numbers',
-			category: 'code',
-			enabled: true,
-			order: 2,
-			config: {
-				showLineNumbers: true,
-				showCopyButton: true,
-				showExecuteButton: false,
-				collapsible: false
-			},
-			createdAt: new Date('2025-12-14'),
-			updatedAt: new Date('2025-12-14')
-		},
-		{
-			id: 'shared-blockquote',
-			name: 'SharedBlockquote',
-			description: 'Blockquote with GitHub-style alerts (note, tip, warning, caution)',
-			category: 'text',
-			enabled: true,
-			order: 3,
-			config: {
-				alertType: null
-			},
-			createdAt: new Date('2025-12-14'),
-			updatedAt: new Date('2025-12-14')
-		},
-		{
-			id: 'shared-list',
-			name: 'SharedList',
-			description: 'Ordered, unordered, and task lists with checkbox toggle',
-			category: 'container',
-			enabled: true,
-			order: 4,
-			config: {
-				ordered: false,
-				taskList: false
-			},
-			createdAt: new Date('2025-12-14'),
-			updatedAt: new Date('2025-12-14')
-		}
-	];
+	// Subscribe to store for reactive updates
+	$: components = $contentComponents;
 
 	// Grid column definitions
 	const columnDefs: ColDef[] = [
@@ -214,52 +158,23 @@
 
 	// ==================== Lifecycle ====================
 
-	onMount(() => {
-		loadComponents();
-	});
-
-	// ==================== Data Operations ====================
-
-	function loadComponents() {
+	onMount(async () => {
 		loading = true;
-		try {
-			// Load from localStorage or use defaults
-			const stored = localStorage.getItem('webui-content-components');
-			if (stored) {
-				components = JSON.parse(stored);
-			} else {
-				components = defaultComponents;
-				saveComponents();
-			}
-		} catch (e) {
-			console.error('Failed to load components:', e);
-			components = defaultComponents;
-		}
+		await contentComponents.init();
 		loading = false;
-	}
-
-	function saveComponents() {
-		try {
-			localStorage.setItem('webui-content-components', JSON.stringify(components));
-		} catch (e) {
-			console.error('Failed to save components:', e);
-		}
-	}
+	});
 
 	// ==================== Event Handlers ====================
 
-	function handleToggleEnabled(component: ContentComponent) {
-		components = components.map((c) =>
-			c.id === component.id ? { ...c, enabled: !c.enabled, updatedAt: new Date() } : c
-		);
-		saveComponents();
+	async function handleToggleEnabled(component: ExtendedComponent) {
+		await contentComponents.toggleEnabled(component.id);
 	}
 
 	function handleRowClick(event: CustomEvent) {
 		selectedComponent = event.detail.data;
 	}
 
-	function handleEdit(component: ContentComponent) {
+	function handleEdit(component: ExtendedComponent) {
 		editMode = 'edit';
 		formData = {
 			id: component.id,
@@ -287,17 +202,16 @@
 		showEditModal = true;
 	}
 
-	function handleDelete(component: ContentComponent) {
+	async function handleDelete(component: ExtendedComponent) {
 		if (confirm(`Delete component "${component.name}"? This cannot be undone.`)) {
-			components = components.filter((c) => c.id !== component.id);
-			saveComponents();
+			await contentComponents.deleteComponent(component.id);
 			if (selectedComponent?.id === component.id) {
 				selectedComponent = null;
 			}
 		}
 	}
 
-	function handleTest(component: ContentComponent) {
+	function handleTest(component: ExtendedComponent) {
 		testResult = `Testing ${component.name}...\n\n`;
 
 		// Simulate test
@@ -314,12 +228,12 @@
 		}, 500);
 	}
 
-	function handleSave() {
+	async function handleSave() {
 		try {
 			const config = JSON.parse(formData.config);
 
 			if (editMode === 'create') {
-				const newComponent: ContentComponent = {
+				const newComponent: ExtendedComponent = {
 					id: formData.id,
 					name: formData.name,
 					description: formData.description,
@@ -330,35 +244,27 @@
 					createdAt: new Date(),
 					updatedAt: new Date()
 				};
-				components = [...components, newComponent];
+				await contentComponents.addComponent(newComponent);
 			} else {
-				components = components.map((c) =>
-					c.id === formData.id
-						? {
-								...c,
-								name: formData.name,
-								description: formData.description,
-								category: formData.category,
-								enabled: formData.enabled,
-								order: formData.order,
-								config,
-								updatedAt: new Date()
-							}
-						: c
-				);
+				await contentComponents.updateComponent(formData.id, {
+					name: formData.name,
+					description: formData.description,
+					category: formData.category,
+					enabled: formData.enabled,
+					order: formData.order,
+					config
+				});
 			}
 
-			saveComponents();
 			showEditModal = false;
 		} catch (e) {
 			alert('Invalid JSON in config field');
 		}
 	}
 
-	function handleResetToDefaults() {
+	async function handleResetToDefaults() {
 		if (confirm('Reset all components to defaults? Custom components will be lost.')) {
-			components = defaultComponents;
-			saveComponents();
+			await contentComponents.resetToDefaults();
 			selectedComponent = null;
 		}
 	}
@@ -423,48 +329,135 @@
 		</div>
 
 		<!-- Details Panel -->
-		<div class="w-80 flex-shrink-0 bg-gray-50 dark:bg-gray-800 rounded-lg p-4 overflow-y-auto">
+		<div class="w-96 flex-shrink-0 bg-gray-50 dark:bg-gray-800 rounded-lg p-4 overflow-y-auto">
 			{#if selectedComponent}
-				<div class="space-y-4">
+				{@const comp = selectedComponent}
+				<div class="space-y-3">
+					<!-- Header -->
 					<div class="flex items-center justify-between">
-						<h3 class="font-medium text-gray-900 dark:text-white">
-							{selectedComponent.name}
+						<h3 class="font-semibold text-gray-900 dark:text-white">
+							{comp.name}
 						</h3>
-						<span class="text-xs px-2 py-1 rounded {selectedComponent.enabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}">
-							{selectedComponent.enabled ? 'Active' : 'Disabled'}
+						<span class="text-xs px-2 py-1 rounded {comp.enabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}">
+							{comp.enabled ? 'Active' : 'Disabled'}
 						</span>
 					</div>
 
-					<p class="text-sm text-gray-500 dark:text-gray-400">
-						{selectedComponent.description}
+					<!-- File path -->
+					{#if comp.svelteFile}
+						<div class="text-xs text-gray-400 font-mono">
+							📁 content-renderer/{comp.svelteFile}
+						</div>
+					{/if}
+
+					<!-- Description -->
+					<p class="text-sm text-gray-600 dark:text-gray-300">
+						{comp.description}
 					</p>
 
+					<!-- Features -->
+					{#if comp.features && comp.features.length > 0}
+						<div class="pt-2 border-t border-gray-200 dark:border-gray-700">
+							<h4 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-2">
+								✨ Features ({comp.features.length})
+							</h4>
+							<ul class="text-xs text-gray-600 dark:text-gray-300 space-y-1">
+								{#each comp.features.slice(0, 6) as feature}
+									<li class="flex items-start gap-1">
+										<span class="text-green-500">✓</span>
+										<span>{feature}</span>
+									</li>
+								{/each}
+								{#if comp.features.length > 6}
+									<li class="text-gray-400">+{comp.features.length - 6} more...</li>
+								{/if}
+							</ul>
+						</div>
+					{/if}
+
+					<!-- Props -->
+					{#if comp.props && comp.props.length > 0}
+						<div class="pt-2 border-t border-gray-200 dark:border-gray-700">
+							<h4 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-2">
+								📥 Props ({comp.props.length})
+							</h4>
+							<div class="space-y-2">
+								{#each comp.props as prop}
+									<div class="text-xs bg-gray-100 dark:bg-gray-900 p-2 rounded">
+										<div class="flex items-center gap-2">
+											<span class="font-mono font-medium text-blue-600 dark:text-blue-400">{prop.name}</span>
+											<span class="text-gray-400">:</span>
+											<span class="font-mono text-purple-600 dark:text-purple-400">{prop.type}</span>
+										</div>
+										<div class="text-gray-500 mt-1">{prop.description}</div>
+									</div>
+								{/each}
+							</div>
+						</div>
+					{/if}
+
+					<!-- Events -->
+					{#if comp.events && comp.events.length > 0}
+						<div class="pt-2 border-t border-gray-200 dark:border-gray-700">
+							<h4 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-2">
+								⚡ Events ({comp.events.length})
+							</h4>
+							<div class="space-y-2">
+								{#each comp.events as event}
+									<div class="text-xs bg-gray-100 dark:bg-gray-900 p-2 rounded">
+										<div class="flex items-center gap-2">
+											<span class="font-mono font-medium text-orange-600 dark:text-orange-400">on:{event.name}</span>
+											<span class="text-gray-400">→</span>
+											<span class="font-mono text-gray-500">{event.payload}</span>
+										</div>
+										<div class="text-gray-500 mt-1">{event.description}</div>
+									</div>
+								{/each}
+							</div>
+						</div>
+					{/if}
+
+					<!-- Usage Example -->
+					{#if comp.usage}
+						<div class="pt-2 border-t border-gray-200 dark:border-gray-700">
+							<h4 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-2">
+								💻 Usage Example
+							</h4>
+							<pre class="text-xs bg-gray-900 text-green-400 p-3 rounded overflow-x-auto font-mono">{comp.usage}</pre>
+						</div>
+					{/if}
+
+					<!-- Config -->
 					<div class="pt-2 border-t border-gray-200 dark:border-gray-700">
-						<h4 class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase mb-2">
-							Configuration
+						<h4 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-2">
+							⚙️ Default Config
 						</h4>
-						<pre class="text-xs bg-gray-100 dark:bg-gray-900 p-2 rounded overflow-x-auto">{JSON.stringify(selectedComponent.config, null, 2)}</pre>
+						<pre class="text-xs bg-gray-100 dark:bg-gray-900 p-2 rounded overflow-x-auto">{JSON.stringify(comp.config, null, 2)}</pre>
 					</div>
 
-					<div class="pt-2 border-t border-gray-200 dark:border-gray-700">
-						<h4 class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase mb-2">
-							Test Result
-						</h4>
-						<pre class="text-xs bg-gray-100 dark:bg-gray-900 p-2 rounded whitespace-pre-wrap">{testResult || 'Click "Test" button to test component'}</pre>
-					</div>
+					<!-- Test Result -->
+					{#if testResult}
+						<div class="pt-2 border-t border-gray-200 dark:border-gray-700">
+							<h4 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-2">
+								🧪 Test Result
+							</h4>
+							<pre class="text-xs bg-gray-100 dark:bg-gray-900 p-2 rounded whitespace-pre-wrap">{testResult}</pre>
+						</div>
+					{/if}
 
+					<!-- Action Buttons -->
 					<div class="flex gap-2 pt-2">
 						<button
 							class="flex-1 px-3 py-1.5 text-sm bg-blue-500 text-white hover:bg-blue-600 rounded transition"
-							on:click={() => handleTest(selectedComponent)}
+							on:click={() => handleTest(comp)}
 						>
-							Test
+							🧪 Test
 						</button>
 						<button
 							class="flex-1 px-3 py-1.5 text-sm bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 rounded transition"
-							on:click={() => handleEdit(selectedComponent)}
+							on:click={() => handleEdit(comp)}
 						>
-							Edit
+							✏️ Edit
 						</button>
 					</div>
 				</div>
@@ -564,7 +557,7 @@
 						bind:value={formData.config}
 						rows="6"
 						class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white font-mono text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-						placeholder='{"key": "value"}'
+						placeholder={`{"key": "value"}`}
 					/>
 				</div>
 			</div>

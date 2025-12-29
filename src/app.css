@@ -36,6 +36,52 @@ html {
 	word-break: break-word;
 }
 
+/* ============================================
+   SHARED CODE BLOCK THEME VARIABLES
+   Used by: Chat CodeBlock, Trilium, SharedCodeBlock
+   ============================================ */
+:root {
+	/* Light theme code block */
+	--code-block-bg: transparent;
+	--code-block-border: #d1d5db;
+	--code-block-header-bg: rgba(0, 0, 0, 0.03);
+	--code-block-line-numbers-bg: rgba(0, 0, 0, 0.02);
+}
+
+.dark {
+	/* Dark theme code block */
+	--code-block-bg: transparent;
+	--code-block-border: #4b5563;
+	--code-block-header-bg: rgba(255, 255, 255, 0.05);
+	--code-block-line-numbers-bg: rgba(255, 255, 255, 0.03);
+}
+
+/* ============================================
+   CHAT CODE BLOCK - Apply shared theme
+   ============================================ */
+.claude-code-block-container {
+	background: var(--code-block-bg) !important;
+	border-color: var(--code-block-border) !important;
+}
+
+.claude-code-block-container .hljs,
+.claude-code-block-container .claude-code-pre {
+	background: var(--code-block-bg) !important;
+}
+
+/* Override bg-white dark:bg-black for header and content areas */
+.claude-code-block-container > div > div.pt-8,
+.claude-code-block-container .bg-white,
+.dark .claude-code-block-container .dark\:bg-black {
+	background: var(--code-block-header-bg) !important;
+}
+
+/* Result/output area - slightly more visible */
+.claude-code-block-container .bg-gray-50,
+.dark .claude-code-block-container .dark\:bg-black {
+	background: var(--code-block-line-numbers-bg) !important;
+}
+
 code {
 	/* white-space-collapse: preserve !important; */
 	overflow-x: auto;

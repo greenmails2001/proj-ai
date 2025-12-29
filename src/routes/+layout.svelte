@@ -31,6 +31,7 @@
 	import { page } from '$app/stores';
 	import { Toaster, toast } from 'svelte-sonner';
 
+	import { contentComponents } from '$lib/stores/contentComponents';
 	import { executeToolServer, getBackendConfig } from '$lib/apis';
 	import { getSessionUser, userSignOut } from '$lib/apis/auths';
 
@@ -561,6 +562,11 @@
 		handleVisibilityChange();
 
 		theme.set(localStorage.theme);
+
+		// Initialize content components store (loads from API or localStorage)
+		contentComponents.init().catch((e) => {
+			console.warn('[+layout] Failed to init contentComponents:', e);
+		});
 
 		mobile.set(window.innerWidth < BREAKPOINT);
 

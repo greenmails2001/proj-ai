@@ -293,3 +293,6 @@ export type SessionUser = {
 	role: string;
 	profile_image_url: string;
 };
+
+// Content Components Store
+export { contentComponents, enabledComponents, componentConfigs, tableConfig, codeBlockConfig, blockquoteConfig, listConfig, type ExtendedComponent } from './contentComponents';

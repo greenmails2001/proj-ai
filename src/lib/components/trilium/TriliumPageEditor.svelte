@@ -633,13 +633,13 @@
 
 	/* ==================== */
 	/* Code Block Enhanced  */
-	/* Theme-aware: Uses WebUI theme CSS variables */
+	/* Theme-aware: Uses SHARED CSS variables from app.css */
 	/* ==================== */
 	:global(.trilium-page-editor .code-block) {
 		position: relative;
-		background-color: var(--color-code-bg, #F0EDE8);
+		background-color: var(--code-block-bg, transparent);
 		color: var(--color-text-primary, #1A1818);
-		border: 1px solid var(--color-border-light, #E8E4DF);
+		border: 1px solid var(--code-block-border, #d1d5db);
 		padding: 1rem;
 		padding-top: 2.5rem;
 		border-radius: 0.5rem;
@@ -650,9 +650,9 @@
 	}
 
 	:global(.dark .trilium-page-editor .code-block) {
-		background-color: var(--color-code-bg, #2B2725);
+		background-color: var(--code-block-bg, transparent);
 		color: var(--color-text-primary, #F8F7F5);
-		border-color: var(--color-border-light, #3A3530);
+		border-color: var(--code-block-border, #4b5563);
 	}
 
 	:global(.trilium-page-editor .code-block::before) {
@@ -662,9 +662,9 @@
 		left: 0;
 		right: 0;
 		padding: 0.375rem 0.75rem;
-		background-color: var(--color-bg-tertiary, #EBE7DE);
+		background-color: var(--code-block-header-bg, rgba(0, 0, 0, 0.03));
 		color: var(--color-text-secondary, #5C5856);
-		border-bottom: 1px solid var(--color-border-light, #E8E4DF);
+		border-bottom: 1px solid var(--code-block-border, #d1d5db);
 		font-size: 0.75rem;
 		font-weight: 600;
 		font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
@@ -672,9 +672,9 @@
 	}
 
 	:global(.dark .trilium-page-editor .code-block::before) {
-		background-color: var(--color-bg-tertiary, #3A3530);
+		background-color: var(--code-block-header-bg, rgba(255, 255, 255, 0.05));
 		color: var(--color-text-secondary, #C9C5C0);
-		border-bottom-color: var(--color-border-light, #3A3530);
+		border-bottom-color: var(--code-block-border, #4b5563);
 	}
 
 	:global(.trilium-page-editor .code-block[data-language]::before) {

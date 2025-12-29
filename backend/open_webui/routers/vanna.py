@@ -23,8 +23,10 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# LangGraph OSS Server URL (internal Docker network)
-LANGGRAPH_URL = "http://langgraph-oss:8000"
+# LangGraph OSS Server URL - from environment variable
+# Internal Docker network uses HTTPS with self-signed cert
+import os
+LANGGRAPH_URL = os.getenv("LANGGRAPH_INTERNAL_URL", "https://langgraph-oss:8000")
 
 # ============================================================================
 # Pydantic Models
@@ -420,7 +422,7 @@ async def run_training_job(job_id: str, request: TrainingStartRequest):
     Communicates with LangGraph OSS Server via HTTP.
     """
     try:
-        async with httpx.AsyncClient(timeout=600.0) as client:
+        async with httpx.AsyncClient(verify=False, timeout=600.0) as client:
             # Call LangGraph OSS Server training endpoint
             response = await client.post(
                 "http://langgraph-oss:8000/train/vanna",
@@ -557,7 +559,7 @@ async def langgraph_proxy(
     This allows VannaQueryTester to call LangGraph without CORS issues.
     """
     try:
-        async with httpx.AsyncClient(timeout=120.0) as client:
+        async with httpx.AsyncClient(verify=False, timeout=120.0) as client:
             response = await client.post(
                 f"{LANGGRAPH_URL}/runs/invoke",
                 json=request_data,
@@ -599,7 +601,7 @@ async def get_vanna_schemas(
     Proxies to LangGraph OSS Server /vanna/schemas endpoint.
     """
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(verify=False, timeout=10.0) as client:
             response = await client.get(
                 f"{LANGGRAPH_URL}/vanna/schemas",
                 headers={"Content-Type": "application/json"}
@@ -630,17 +632,17 @@ async def get_vanna_schemas(
         )
 
 @router.get("/train/status")
-async def get_training_status(
+async def get_training_status_simple(
     user=Depends(get_current_user)
 ) -> Dict[str, Any]:
     """
-    Get VannaAI training status.
-    Proxies to LangGraph OSS Server /vanna/train/status endpoint.
+    Get VannaAI training status (simple stats).
+    Proxies to LangGraph OSS Server /api/vanna/train/status endpoint.
     """
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(verify=False, timeout=10.0) as client:
             response = await client.get(
-                f"{LANGGRAPH_URL}/vanna/train/status",
+                f"{LANGGRAPH_URL}/api/vanna/train/status",
                 headers={"Content-Type": "application/json"}
             )
 
@@ -672,6 +674,296 @@ async def get_training_status(
 
 
 # ============================================================================
+# Q&A Training Management Proxy Endpoints
+# ============================================================================
+
+@router.get("/train/data")
+async def get_training_data(
+    page: int = 1,
+    page_size: int = 50,
+    training_type: Optional[str] = None,
+    user=Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Get VannaAI training data (paginated).
+    Proxies to LangGraph OSS Server /api/vanna/train/data endpoint.
+    """
+    try:
+        params = {"page": page, "page_size": page_size}
+        if training_type:
+            params["training_type"] = training_type
+
+        async with httpx.AsyncClient(verify=False, timeout=30.0) as client:
+            response = await client.get(
+                f"{LANGGRAPH_URL}/api/vanna/train/data",
+                params=params,
+                headers={"Content-Type": "application/json"}
+            )
+
+            if response.status_code != 200:
+                logger.warning(f"Failed to fetch training data: {response.text}")
+                return {"items": [], "total": 0, "page": page, "page_size": page_size}
+
+            return response.json()
+
+    except (httpx.TimeoutException, httpx.ConnectError) as e:
+        logger.warning(f"Cannot connect to LangGraph server: {e}")
+        return {"items": [], "total": 0, "page": page, "page_size": page_size, "status": "disconnected"}
+    except Exception as e:
+        logger.error(f"Training data proxy error: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to fetch training data: {str(e)}"
+        )
+
+
+class QAPairRequest(BaseModel):
+    """Request to add a Q&A training pair"""
+    question: str = Field(..., description="Natural language question")
+    sql: str = Field(..., description="SQL query answer")
+
+
+class QABatchRequest(BaseModel):
+    """Request to add multiple Q&A pairs"""
+    pairs: List[Dict[str, str]] = Field(..., description="List of {question, sql} pairs")
+
+
+class SQLGenerateRequest(BaseModel):
+    """Request to generate SQL from natural language"""
+    question: str = Field(..., description="Natural language question")
+    schema: str = Field("TEST", description="Oracle schema to use")
+
+
+@router.post("/train/qa")
+async def add_qa_pair(
+    request: QAPairRequest,
+    user=Depends(get_admin_user)
+) -> Dict[str, Any]:
+    """
+    Add a single Q&A training pair.
+    Proxies to LangGraph OSS Server /api/vanna/train/qa endpoint.
+    """
+    try:
+        async with httpx.AsyncClient(verify=False, timeout=30.0) as client:
+            response = await client.post(
+                f"{LANGGRAPH_URL}/api/vanna/train/qa",
+                json={"question": request.question, "sql": request.sql},
+                headers={"Content-Type": "application/json"}
+            )
+
+            if response.status_code != 200:
+                raise HTTPException(
+                    status_code=response.status_code,
+                    detail=f"LangGraph error: {response.text}"
+                )
+
+            return response.json()
+
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="Training timeout (>30s)")
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail="Cannot connect to LangGraph server")
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Add Q&A pair error: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to add Q&A pair: {str(e)}"
+        )
+
+
+@router.post("/train/qa/batch")
+async def add_qa_batch(
+    request: QABatchRequest,
+    user=Depends(get_admin_user)
+) -> Dict[str, Any]:
+    """
+    Add multiple Q&A training pairs in batch.
+    Proxies to LangGraph OSS Server /api/vanna/train/qa/batch endpoint.
+    """
+    try:
+        async with httpx.AsyncClient(verify=False, timeout=120.0) as client:
+            response = await client.post(
+                f"{LANGGRAPH_URL}/api/vanna/train/qa/batch",
+                json={"pairs": request.pairs},
+                headers={"Content-Type": "application/json"}
+            )
+
+            if response.status_code != 200:
+                raise HTTPException(
+                    status_code=response.status_code,
+                    detail=f"LangGraph error: {response.text}"
+                )
+
+            return response.json()
+
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="Batch training timeout (>120s)")
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail="Cannot connect to LangGraph server")
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Batch Q&A training error: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to batch train Q&A: {str(e)}"
+        )
+
+
+@router.post("/train/business-qa")
+async def load_business_qa(
+    user=Depends(get_admin_user)
+) -> Dict[str, Any]:
+    """
+    Load predefined Vietnamese ERP business Q&A pairs (49 pairs).
+    Proxies to LangGraph OSS Server /api/vanna/train/business-qa endpoint.
+    """
+    try:
+        async with httpx.AsyncClient(verify=False, timeout=180.0) as client:
+            response = await client.post(
+                f"{LANGGRAPH_URL}/api/vanna/train/business-qa",
+                headers={"Content-Type": "application/json"}
+            )
+
+            if response.status_code != 200:
+                raise HTTPException(
+                    status_code=response.status_code,
+                    detail=f"LangGraph error: {response.text}"
+                )
+
+            return response.json()
+
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="Business Q&A training timeout (>180s)")
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail="Cannot connect to LangGraph server")
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Business Q&A training error: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to load business Q&A: {str(e)}"
+        )
+
+
+@router.delete("/train/{item_id}")
+async def remove_training_item(
+    item_id: str,
+    user=Depends(get_admin_user)
+) -> Dict[str, Any]:
+    """
+    Remove a training item by ID.
+    Proxies to LangGraph OSS Server /api/vanna/train/{id} endpoint.
+    """
+    try:
+        async with httpx.AsyncClient(verify=False, timeout=30.0) as client:
+            response = await client.delete(
+                f"{LANGGRAPH_URL}/api/vanna/train/{item_id}",
+                headers={"Content-Type": "application/json"}
+            )
+
+            if response.status_code != 200:
+                raise HTTPException(
+                    status_code=response.status_code,
+                    detail=f"LangGraph error: {response.text}"
+                )
+
+            return response.json()
+
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="Delete timeout (>30s)")
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail="Cannot connect to LangGraph server")
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Remove training item error: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to remove training item: {str(e)}"
+        )
+
+
+@router.post("/generate")
+async def generate_sql(
+    request: SQLGenerateRequest,
+    user=Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Generate SQL from natural language question.
+    Proxies to LangGraph OSS Server /api/vanna/generate endpoint.
+    """
+    try:
+        async with httpx.AsyncClient(verify=False, timeout=60.0) as client:
+            response = await client.post(
+                f"{LANGGRAPH_URL}/api/vanna/generate",
+                json={"question": request.question, "schema": request.schema},
+                headers={"Content-Type": "application/json"}
+            )
+
+            if response.status_code != 200:
+                raise HTTPException(
+                    status_code=response.status_code,
+                    detail=f"LangGraph error: {response.text}"
+                )
+
+            return response.json()
+
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="SQL generation timeout (>60s)")
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail="Cannot connect to LangGraph server")
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"SQL generation error: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to generate SQL: {str(e)}"
+        )
+
+
+@router.post("/verify")
+async def verify_training(
+    user=Depends(get_admin_user)
+) -> Dict[str, Any]:
+    """
+    Verify VannaAI training with test question.
+    Proxies to LangGraph OSS Server /api/vanna/verify endpoint.
+    """
+    try:
+        async with httpx.AsyncClient(verify=False, timeout=60.0) as client:
+            response = await client.post(
+                f"{LANGGRAPH_URL}/api/vanna/verify",
+                headers={"Content-Type": "application/json"}
+            )
+
+            if response.status_code != 200:
+                raise HTTPException(
+                    status_code=response.status_code,
+                    detail=f"LangGraph error: {response.text}"
+                )
+
+            return response.json()
+
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="Verification timeout (>60s)")
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail="Cannot connect to LangGraph server")
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Training verification error: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to verify training: {str(e)}"
+        )
+
+
+# ============================================================================
 # Pattern Management Proxy Endpoints
 # ============================================================================
 
@@ -686,7 +978,7 @@ async def get_patterns(
     """
     # First try LangGraph API
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with httpx.AsyncClient(verify=False, timeout=5.0) as client:
             response = await client.get(
                 f"{LANGGRAPH_URL}/api/langgraph/admin/patterns",
                 headers={"Content-Type": "application/json"}
@@ -726,7 +1018,7 @@ async def get_learned_patterns(
 ) -> List[Dict[str, Any]]:
     """Get learned patterns from database."""
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(verify=False, timeout=30.0) as client:
             response = await client.get(
                 f"{LANGGRAPH_URL}/api/langgraph/admin/learned-patterns",
                 headers={"Content-Type": "application/json"}
@@ -745,7 +1037,7 @@ async def get_pattern_suggestions(
 ) -> List[Dict[str, Any]]:
     """Get AI-generated pattern suggestions."""
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(verify=False, timeout=30.0) as client:
             response = await client.get(
                 f"{LANGGRAPH_URL}/api/langgraph/admin/pattern-suggestions",
                 headers={"Content-Type": "application/json"}
@@ -764,7 +1056,7 @@ async def get_classification_stats(
 ) -> Dict[str, Any]:
     """Get classification statistics."""
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(verify=False, timeout=30.0) as client:
             response = await client.get(
                 f"{LANGGRAPH_URL}/api/langgraph/admin/classification-stats",
                 headers={"Content-Type": "application/json"}
@@ -787,7 +1079,7 @@ async def expand_pattern(
     Returns variations in multiple languages.
     """
     try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
+        async with httpx.AsyncClient(verify=False, timeout=60.0) as client:
             response = await client.post(
                 f"{LANGGRAPH_URL}/api/langgraph/admin/expand-pattern",
                 json=request_data,
@@ -814,7 +1106,7 @@ async def save_expanded_patterns(
     Save LLM-expanded patterns to suggestions for review.
     """
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(verify=False, timeout=30.0) as client:
             response = await client.post(
                 f"{LANGGRAPH_URL}/api/langgraph/admin/save-expanded-patterns",
                 json=request_data,
@@ -841,7 +1133,7 @@ async def delete_learned_pattern(
     Delete a learned pattern from database.
     """
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(verify=False, timeout=30.0) as client:
             response = await client.delete(
                 f"{LANGGRAPH_URL}/api/langgraph/admin/learned-pattern/{pattern_id}",
                 headers={"Content-Type": "application/json"}
@@ -872,7 +1164,7 @@ async def handle_suggestion(
         raise HTTPException(status_code=400, detail="Action must be 'approve' or 'reject'")
 
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(verify=False, timeout=30.0) as client:
             response = await client.post(
                 f"{LANGGRAPH_URL}/api/langgraph/admin/suggestion/{suggestion_id}/{action}",
                 headers={"Content-Type": "application/json"}
