@@ -29,6 +29,7 @@
 	import PatternManager from './PatternManager.svelte';
 	import HbcgSettings from './Settings/HbcgSettings.svelte';
 	import LangGraphUIStyle from './Settings/LangGraphUIStyle.svelte';
+	import OracleConnectionManager from './Settings/OracleConnectionManager.svelte';
 
 	const i18n = getContext('i18n');
 
@@ -48,6 +49,7 @@
 			'patterns',
 			'hbcg',
 			'langgraph-ui',
+			'oracle',
 			'documents',
 			'web',
 			'code-execution',
@@ -323,6 +325,29 @@
 				</svg>
 			</div>
 			<div class=" self-center">🎨 LangGraph UI</div>
+		</button>
+
+		<button
+			id="oracle"
+			class="px-0.5 py-1 min-w-fit rounded-lg flex-1 md:flex-none flex text-left transition {selectedTab ===
+			'oracle'
+				? 'tab-active'
+				: 'tab-inactive text-gray-300 dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'}"
+			on:click={() => {
+				goto('/admin/settings/oracle');
+			}}
+		>
+			<div class=" self-center mr-2">
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					viewBox="0 0 24 24"
+					fill="currentColor"
+					class="size-4"
+				>
+					<path d="M12 2C6.48 2 2 4.02 2 6.5v11C2 19.98 6.48 22 12 22s10-2.02 10-4.5v-11C22 4.02 17.52 2 12 2zM12 4c4.42 0 8 1.49 8 3.5S16.42 11 12 11 4 9.51 4 7.5 7.58 4 12 4zm8 13.5c0 2.01-3.58 3.5-8 3.5s-8-1.49-8-3.5v-2.04c1.84 1.27 4.77 2.04 8 2.04s6.16-.77 8-2.04v2.04zm0-5c0 2.01-3.58 3.5-8 3.5s-8-1.49-8-3.5V10.46c1.84 1.27 4.77 2.04 8 2.04s6.16-.77 8-2.04V12.5z"/>
+				</svg>
+			</div>
+			<div class=" self-center">🗄️ Oracle ERP</div>
 		</button>
 
 		<button
@@ -645,6 +670,8 @@
 					toast.success($i18n.t('LangGraph UI Style saved successfully!'));
 				}}
 			/>
+		{:else if selectedTab === 'oracle'}
+			<OracleConnectionManager />
 		{:else if selectedTab === 'documents'}
 			<Documents
 				on:save={async () => {

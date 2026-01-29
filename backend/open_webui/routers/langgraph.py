@@ -30,7 +30,8 @@ router = APIRouter()
 # LangGraph Configuration
 # Internal URL for backend-to-backend communication (Docker network)
 # This is used by Open WebUI backend to proxy requests to LangGraph
-LANGGRAPH_API_URL = os.getenv("LANGGRAPH_API_URL", "http://langgraph-oss:8000")
+# Note: LangGraph OSS uses HTTPS with self-signed cert
+LANGGRAPH_API_URL = os.getenv("LANGGRAPH_API_URL", "https://langgraph-oss:8000")
 
 # Public URL for browser direct access (optional, for visualization tools only)
 # Only needed if browser needs direct LangGraph access (e.g., LangGraph Studio)
@@ -84,7 +85,7 @@ async def get_workflow_status(
         Workflow status including task_tree, workflow_steps, progress
     """
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
             response = await client.get(
                 f"{LANGGRAPH_API_URL}/api/n9/workflow/{thread_id}",
                 headers={"Content-Type": "application/json"}
@@ -133,7 +134,7 @@ async def langgraph_health_check(
         Health status including connection status
     """
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with httpx.AsyncClient(timeout=5.0, verify=False) as client:
             response = await client.get(f"{LANGGRAPH_API_URL}/health")
 
             if response.status_code == 200:
@@ -185,7 +186,7 @@ async def langgraph_invoke(
     This allows frontend components to call LangGraph without CORS issues.
     """
     try:
-        async with httpx.AsyncClient(timeout=120.0) as client:
+        async with httpx.AsyncClient(timeout=120.0, verify=False) as client:
             response = await client.post(
                 f"{LANGGRAPH_API_URL}/runs/invoke",
                 json=request_data,
@@ -232,7 +233,7 @@ async def langgraph_stream(
     consider using StreamingResponse.
     """
     try:
-        async with httpx.AsyncClient(timeout=300.0) as client:
+        async with httpx.AsyncClient(timeout=300.0, verify=False) as client:
             response = await client.post(
                 f"{LANGGRAPH_API_URL}/runs/stream",
                 json=request_data,
@@ -265,6 +266,229 @@ async def langgraph_stream(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Proxy error: {str(e)}"
         )
+
+
+############################
+# Oracle Admin Proxy Endpoints
+############################
+
+@router.get("/admin/oracle/dashboard")
+async def oracle_dashboard(
+    user=Depends(get_admin_user)
+) -> Dict[str, Any]:
+    """Get Oracle admin dashboard summary."""
+    try:
+        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+            response = await client.get(
+                f"{LANGGRAPH_API_URL}/api/admin/oracle/dashboard",
+                headers={"Content-Type": "application/json"}
+            )
+            if response.status_code != 200:
+                raise HTTPException(status_code=response.status_code, detail=response.text)
+            return response.json()
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail=f"Cannot connect to LangGraph at {LANGGRAPH_API_URL}")
+
+
+@router.get("/admin/oracle/connections")
+async def oracle_list_connections(
+    active_only: bool = False,
+    user=Depends(get_admin_user)
+) -> Dict[str, Any]:
+    """List Oracle connections."""
+    try:
+        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+            response = await client.get(
+                f"{LANGGRAPH_API_URL}/api/admin/oracle/connections",
+                params={"active_only": active_only},
+                headers={"Content-Type": "application/json"}
+            )
+            if response.status_code != 200:
+                raise HTTPException(status_code=response.status_code, detail=response.text)
+            return response.json()
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail=f"Cannot connect to LangGraph at {LANGGRAPH_API_URL}")
+
+
+@router.post("/admin/oracle/connections")
+async def oracle_create_connection(
+    data: Dict[str, Any],
+    user=Depends(get_admin_user)
+) -> Dict[str, Any]:
+    """Create Oracle connection."""
+    try:
+        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+            response = await client.post(
+                f"{LANGGRAPH_API_URL}/api/admin/oracle/connections",
+                json=data,
+                headers={"Content-Type": "application/json"}
+            )
+            if response.status_code not in [200, 201]:
+                raise HTTPException(status_code=response.status_code, detail=response.text)
+            return response.json()
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail=f"Cannot connect to LangGraph at {LANGGRAPH_API_URL}")
+
+
+@router.post("/admin/oracle/connections/{connection_id}/test")
+async def oracle_test_connection(
+    connection_id: int,
+    user=Depends(get_admin_user)
+) -> Dict[str, Any]:
+    """Test Oracle connection."""
+    try:
+        async with httpx.AsyncClient(timeout=60.0, verify=False) as client:
+            response = await client.post(
+                f"{LANGGRAPH_API_URL}/api/admin/oracle/connections/{connection_id}/test",
+                headers={"Content-Type": "application/json"}
+            )
+            if response.status_code != 200:
+                raise HTTPException(status_code=response.status_code, detail=response.text)
+            return response.json()
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail=f"Cannot connect to LangGraph at {LANGGRAPH_API_URL}")
+
+
+@router.post("/admin/oracle/connections/{connection_id}/scan")
+async def oracle_scan_schemas(
+    connection_id: int,
+    data: Dict[str, Any] = None,
+    user=Depends(get_admin_user)
+) -> Dict[str, Any]:
+    """Scan Oracle schemas."""
+    try:
+        async with httpx.AsyncClient(timeout=300.0, verify=False) as client:
+            response = await client.post(
+                f"{LANGGRAPH_API_URL}/api/admin/oracle/connections/{connection_id}/scan",
+                json=data or {"connection_id": connection_id, "scan_type": "full"},
+                headers={"Content-Type": "application/json"}
+            )
+            if response.status_code != 200:
+                raise HTTPException(status_code=response.status_code, detail=response.text)
+            return response.json()
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail=f"Cannot connect to LangGraph at {LANGGRAPH_API_URL}")
+
+
+@router.post("/admin/oracle/connections/{connection_id}/activate")
+async def oracle_activate_connection(
+    connection_id: int,
+    user=Depends(get_admin_user)
+) -> Dict[str, Any]:
+    """Activate Oracle connection."""
+    try:
+        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+            response = await client.post(
+                f"{LANGGRAPH_API_URL}/api/admin/oracle/connections/{connection_id}/activate",
+                headers={"Content-Type": "application/json"}
+            )
+            if response.status_code != 200:
+                raise HTTPException(status_code=response.status_code, detail=response.text)
+            return response.json()
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail=f"Cannot connect to LangGraph at {LANGGRAPH_API_URL}")
+
+
+@router.post("/admin/oracle/connections/{connection_id}/deactivate")
+async def oracle_deactivate_connection(
+    connection_id: int,
+    user=Depends(get_admin_user)
+) -> Dict[str, Any]:
+    """Deactivate Oracle connection."""
+    try:
+        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+            response = await client.post(
+                f"{LANGGRAPH_API_URL}/api/admin/oracle/connections/{connection_id}/deactivate",
+                headers={"Content-Type": "application/json"}
+            )
+            if response.status_code != 200:
+                raise HTTPException(status_code=response.status_code, detail=response.text)
+            return response.json()
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail=f"Cannot connect to LangGraph at {LANGGRAPH_API_URL}")
+
+
+@router.post("/admin/oracle/connections/{connection_id}/set-default")
+async def oracle_set_default_connection(
+    connection_id: int,
+    user=Depends(get_admin_user)
+) -> Dict[str, Any]:
+    """Set Oracle connection as default."""
+    try:
+        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+            response = await client.post(
+                f"{LANGGRAPH_API_URL}/api/admin/oracle/connections/{connection_id}/set-default",
+                headers={"Content-Type": "application/json"}
+            )
+            if response.status_code != 200:
+                raise HTTPException(status_code=response.status_code, detail=response.text)
+            return response.json()
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail=f"Cannot connect to LangGraph at {LANGGRAPH_API_URL}")
+
+
+@router.delete("/admin/oracle/connections/{connection_id}")
+async def oracle_delete_connection(
+    connection_id: int,
+    user=Depends(get_admin_user)
+):
+    """Delete Oracle connection."""
+    try:
+        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+            response = await client.delete(
+                f"{LANGGRAPH_API_URL}/api/admin/oracle/connections/{connection_id}",
+                headers={"Content-Type": "application/json"}
+            )
+            if response.status_code not in [200, 204]:
+                raise HTTPException(status_code=response.status_code, detail=response.text)
+            return JSONResponse(status_code=204, content=None)
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail=f"Cannot connect to LangGraph at {LANGGRAPH_API_URL}")
+
+
+@router.get("/admin/oracle/connections/{connection_id}/schemas")
+async def oracle_list_schemas(
+    connection_id: int,
+    active_only: bool = False,
+    user=Depends(get_admin_user)
+) -> List[Dict[str, Any]]:
+    """List schemas for Oracle connection."""
+    try:
+        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+            response = await client.get(
+                f"{LANGGRAPH_API_URL}/api/admin/oracle/connections/{connection_id}/schemas",
+                params={"active_only": active_only},
+                headers={"Content-Type": "application/json"}
+            )
+            if response.status_code != 200:
+                raise HTTPException(status_code=response.status_code, detail=response.text)
+            return response.json()
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail=f"Cannot connect to LangGraph at {LANGGRAPH_API_URL}")
+
+
+@router.get("/admin/oracle/tools")
+async def oracle_list_tools(
+    connection_id: int = None,
+    active_only: bool = True,
+    user=Depends(get_admin_user)
+) -> Dict[str, Any]:
+    """List MCP tools."""
+    try:
+        params = {"active_only": active_only}
+        if connection_id:
+            params["connection_id"] = connection_id
+        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+            response = await client.get(
+                f"{LANGGRAPH_API_URL}/api/admin/oracle/tools",
+                params=params,
+                headers={"Content-Type": "application/json"}
+            )
+            if response.status_code != 200:
+                raise HTTPException(status_code=response.status_code, detail=response.text)
+            return response.json()
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail=f"Cannot connect to LangGraph at {LANGGRAPH_API_URL}")
 
 
 ############################
