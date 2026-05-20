@@ -424,8 +424,9 @@ async def run_training_job(job_id: str, request: TrainingStartRequest):
     try:
         async with httpx.AsyncClient(verify=False, timeout=600.0) as client:
             # Call LangGraph OSS Server training endpoint
+            # Note: Uses HTTPS for internal Docker network communication
             response = await client.post(
-                "http://langgraph-oss:8000/train/vanna",
+                f"{LANGGRAPH_URL}/api/vanna/train/start",
                 json={
                     "schemas": request.schemas,
                     "include_ddl": request.include_ddl,

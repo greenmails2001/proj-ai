@@ -1,40 +1,68 @@
 /**
- * HbcAI Enterprise Command Center - Command Types
+ * HbcAI Enterprise Command Center - Tree-based Command Types
  *
- * 120+ commands across 13 categories
- * Integrates with LangGraph tools (108+ tools)
+ * Hierarchical command structure with multiple levels
+ * Example: /budget/boq/summary, /schedule/milestone/create
  */
 
 export type CommandCategory =
-  | 'budget'      // 📊 Budget & Cost (18 commands)
-  | 'schedule'    // 📅 Schedule (12 commands)
-  | 'labor'       // 👷 Labor (15 commands)
-  | 'equipment'   // 🔧 Equipment (8 commands)
-  | 'quality'     // ✅ Quality (10 commands)
-  | 'hse'         // ⚠️ HSE (8 commands)
-  | 'documents'   // 📄 Documents (8 commands)
-  | 'contracts'   // 📋 Contracts (10 commands)
-  | 'materials'   // 🧱 Materials (10 commands)
-  | 'analysis'    // 🔍 Analysis (10 commands)
-  | 'automation'  // ⚡ Automation (6 commands)
-  | 'projects'    // 🏗️ Projects (10 commands)
-  | 'system';     // ⚙️ System (5 commands)
+  | 'budget'      // 📊 Budget & Cost
+  | 'schedule'    // 📅 Schedule
+  | 'labor'       // 👷 Labor
+  | 'equipment'   // 🔧 Equipment
+  | 'quality'     // ✅ Quality
+  | 'hse'         // ⚠️ HSE
+  | 'documents'   // 📄 Documents
+  | 'contracts'   // 📋 Contracts
+  | 'materials'   // 🧱 Materials
+  | 'analysis'    // 🔍 Analysis
+  | 'automation'  // ⚡ Automation
+  | 'projects'    // 🏗️ Projects
+  | 'system';     // ⚙️ System
 
+/**
+ * Tree node - can be either a folder (has children) or a command (executable)
+ */
+export interface CommandTreeNode {
+  id: string;
+  segment: string;           // This level's name: "boq", "summary"
+  name: string;              // Display name: "BOQ Summary"
+  nameVi: string;            // Vietnamese: "Tổng hợp BOQ"
+  icon: string;              // Emoji icon
+  code?: string;             // Hierarchical code: "A1", "A1.1", "A1.2"
+  description?: string;
+  descriptionVi?: string;
+  keywords?: string[];       // For fuzzy search
+
+  // Folder properties
+  children?: CommandTreeNode[];
+
+  // Command properties (leaf nodes)
+  tool?: string;             // LangGraph tool name
+  queryTemplate?: string;    // Template with {placeholders}
+  isPopular?: boolean;       // Show in popular section
+  params?: CommandParam[];   // Required parameters
+}
+
+/**
+ * Flat command interface (for backward compatibility and search results)
+ */
 export interface HbcAICommand {
   id: string;
-  command: string;           // e.g., "/boq", "/evm"
-  name: string;              // e.g., "BOQ Summary"
-  nameVi: string;            // Vietnamese: "Tổng hợp BOQ"
-  description: string;       // Short description
-  descriptionVi: string;     // Vietnamese description
+  path?: string;             // Full path: "/budget/boq/summary" (optional, uses command if not set)
+  command: string;           // Same as path (for compatibility)
+  name: string;
+  nameVi: string;
+  description: string;
+  descriptionVi: string;
   category: CommandCategory;
-  icon: string;              // Emoji or icon name
-  keywords: string[];        // For fuzzy search
-  tool: string;              // LangGraph tool name
-  params?: CommandParam[];   // Required parameters
-  queryTemplate?: string;    // Template with {placeholders}
-  shortcut?: string;         // Keyboard shortcut
-  isPopular?: boolean;       // Show in popular section
+  icon: string;
+  keywords: string[];
+  tool: string;
+  params?: CommandParam[];
+  queryTemplate?: string;
+  shortcut?: string;
+  isPopular?: boolean;
 }
 
 export interface CommandParam {
@@ -60,6 +88,14 @@ export interface CategoryInfo {
   count: number;
   description: string;
   descriptionVi: string;
+}
+
+/**
+ * Navigation state for tree browsing
+ */
+export interface CommandNavState {
+  currentPath: string[];     // ["budget", "boq"] means at /budget/boq
+  breadcrumbs: { segment: string; name: string; nameVi: string }[];
 }
 
 export const CATEGORY_INFO: Record<CommandCategory, CategoryInfo> = {

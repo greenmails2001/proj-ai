@@ -27,7 +27,7 @@
 	};
 
 	// Active tab state
-	let activeTab: 'sys' | 'users' | 'files' = 'sys';
+	let activeTab: 'sys' | 'users' | 'files' | 'models' = 'sys';
 
 	// Dark mode detection
 	let darkMode = false;
@@ -68,6 +68,31 @@
 	let loadingFiles = false;
 	let uploadingFile = false;
 	let selectedDatasetId = '';
+
+	// Models tab state
+	let modelsGridContainer: HTMLDivElement;
+	let modelsGridApi: any = null;
+	let embeddingModels: any[] = [];
+	let embeddingConfig: any = {
+		default_embedding_model: 'BAAI/bge-large-zh-v1.5',
+		custom_models: [],
+		tei_endpoint: null,
+		tei_models: []
+	};
+	let loadingModels = false;
+	let savingConfig = false;
+	let changingModel = false;
+
+	// Warning dialog state
+	let showModelChangeDialog = false;
+	let pendingModelChange: {
+		datasetId: string;
+		datasetName: string;
+		currentModel: string;
+		newModel: string;
+		documentCount: number;
+	} | null = null;
+	let reparseAfterChange = true;
 
 	// Initialize Master Grid (Users)
 	function initializeMasterGrid() {
@@ -156,6 +181,7 @@
 		];
 
 		const gridOptions: GridOptions = {
+			theme: 'legacy',  // Use legacy CSS themes
 			columnDefs: columnDefs,
 			rowData: users,
 			defaultColDef: {
@@ -218,7 +244,7 @@
 			setTimeout(() => initializeMasterGrid(), 100);
 		} catch (error) {
 			console.error('Failed to load users:', error);
-			toast.error('❌ Failed to load users');
+			toast.error('Failed to load users');
 		} finally {
 			loadingUsers = false;
 		}
@@ -239,7 +265,7 @@
 
 			if (result.status === 'healthy') {
 				connectionStatus = 'success';
-				toast.success('✅ RAGFlow connection OK');
+				toast.success('RAGFlow connection OK');
 
 				// Check each user's RAGFlow account
 				for (const user of users) {
@@ -247,14 +273,14 @@
 				}
 			} else {
 				connectionStatus = 'failed';
-				toast.error('❌ RAGFlow connection failed');
+				toast.error('RAGFlow connection failed');
 			}
 
 			lastTestTime = new Date();
 		} catch (error) {
 			console.error('RAGFlow connection test failed:', error);
 			connectionStatus = 'failed';
-			toast.error('❌ RAGFlow connection error');
+			toast.error('RAGFlow connection error');
 		} finally {
 			testingConnection = false;
 		}
@@ -321,10 +347,10 @@
 			// Filter datasets for this user (keep full dataset object with all properties)
 			userDatasets = datasets.filter((ds) => ds.name.startsWith(`user_${user.user_id}_`));
 
-			toast.success(`📊 Loaded ${userDatasets.length} datasets for ${user.name}`);
+			toast.success(`Loaded ${userDatasets.length} datasets for ${user.name}`);
 		} catch (error) {
 			console.error('Failed to load datasets:', error);
-			toast.error('❌ Failed to load datasets');
+			toast.error('Failed to load datasets');
 			userDatasets = [];
 		} finally {
 			loadingDatasets = false;
@@ -359,7 +385,7 @@
 			const result = await response.json();
 
 			if (result.success) {
-				toast.success(`✅ Created RAGFlow account for ${user.name}`);
+				toast.success(`Created RAGFlow account for ${user.name}`);
 				user.ragflow_status = 'active';
 				user.dataset_count = 1;
 
@@ -375,7 +401,7 @@
 			}
 		} catch (error) {
 			console.error('Failed to create RAGFlow account:', error);
-			toast.error(`❌ Failed to create account: ${error.message}`);
+			toast.error(`Failed to create account: ${error.message}`);
 		}
 	}
 
@@ -427,11 +453,11 @@
 			const filesArrays = await Promise.all(filesPromises);
 			allFiles = filesArrays.flat();
 
-			toast.success(`✅ Loaded ${allFiles.length} files from ${datasets.length} datasets`);
+			toast.success(`Loaded ${allFiles.length} files from ${datasets.length} datasets`);
 			setTimeout(() => initializeFilesGrid(), 100);
 		} catch (error) {
 			console.error('Failed to load files:', error);
-			toast.error('❌ Failed to load files');
+			toast.error('Failed to load files');
 			allFiles = [];
 		} finally {
 			loadingFiles = false;
@@ -508,6 +534,7 @@
 		];
 
 		const gridOptions: GridOptions = {
+			theme: 'legacy',  // Use legacy CSS themes
 			columnDefs: columnDefs,
 			rowData: allFiles,
 			defaultColDef: {
@@ -537,7 +564,7 @@
 
 		if (!file) return;
 		if (!selectedDatasetId) {
-			toast.error('❌ Please select a dataset first');
+			toast.error('Please select a dataset first');
 			return;
 		}
 
@@ -560,14 +587,253 @@
 				throw new Error('Upload failed');
 			}
 
-			toast.success(`✅ Uploaded ${file.name} successfully`);
+			toast.success(`Uploaded ${file.name} successfully`);
 			await loadAllFiles();
 		} catch (error) {
 			console.error('Upload failed:', error);
-			toast.error('❌ Upload failed');
+			toast.error('Upload failed');
 		} finally {
 			uploadingFile = false;
 			input.value = '';
+		}
+	}
+
+	// ===== Models tab functions =====
+
+	async function loadEmbeddingModels() {
+		try {
+			const response = await fetch('/api/v1/ragflow/embedding-models', {
+				method: 'GET',
+				headers: getAuthHeaders()
+			});
+			if (response.ok) {
+				embeddingModels = await response.json();
+			}
+		} catch (error) {
+			console.error('Failed to load embedding models:', error);
+			embeddingModels = [];
+		}
+	}
+
+	async function loadEmbeddingConfig() {
+		try {
+			const response = await fetch('/api/v1/ragflow/embedding-config', {
+				method: 'GET',
+				headers: getAuthHeaders()
+			});
+			if (response.ok) {
+				embeddingConfig = await response.json();
+			}
+		} catch (error) {
+			console.error('Failed to load embedding config:', error);
+		}
+	}
+
+	function initializeModelsGrid() {
+		if (!modelsGridContainer || !allDatasets || allDatasets.length === 0) return;
+
+		const modelNames = embeddingModels.map((m: any) => m.name);
+
+		const columnDefs = [
+			{
+				field: 'name',
+				headerName: 'Dataset',
+				flex: 2,
+				sortable: true,
+				filter: true
+			},
+			{
+				field: 'embedding_model',
+				headerName: 'Embedding Model',
+				flex: 2,
+				cellRenderer: (params: any) => {
+					const model = params.value || 'unknown';
+					const isDefault = model === embeddingConfig.default_embedding_model;
+					const badgeClass = isDefault
+						? 'bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-400'
+						: 'bg-gray-100 text-gray-800 dark:bg-gray-900/20 dark:text-gray-400';
+					const defaultTag = isDefault ? ' <span class="text-[10px] opacity-60">(default)</span>' : '';
+					return `<span class="px-2 py-1 text-xs rounded ${badgeClass}">${model}${defaultTag}</span>`;
+				}
+			},
+			{
+				field: 'chunk_method',
+				headerName: 'Chunk Method',
+				width: 120,
+				cellRenderer: (params: any) => {
+					const method = params.value || '-';
+					return `<span class="px-2 py-0.5 text-xs rounded bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300">${method}</span>`;
+				}
+			},
+			{
+				field: 'chunk_num',
+				headerName: 'Chunks',
+				width: 90,
+				cellClass: 'text-center'
+			},
+			{
+				field: 'document_num',
+				headerName: 'Docs',
+				width: 80,
+				cellClass: 'text-center'
+			},
+			{
+				field: 'total_tokens',
+				headerName: 'Tokens',
+				width: 100,
+				valueFormatter: (params: any) => {
+					const val = params.value;
+					if (!val) return '-';
+					if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M`;
+					if (val >= 1_000) return `${(val / 1_000).toFixed(1)}K`;
+					return String(val);
+				}
+			},
+			{
+				headerName: 'Change Model',
+				width: 200,
+				cellRenderer: (params: any) => {
+					const currentModel = params.data.embedding_model || '';
+					let options = modelNames.map((m: string) => {
+						const selected = m === currentModel ? ' selected' : '';
+						return `<option value="${m}"${selected}>${m.split('/').pop()}</option>`;
+					}).join('');
+					return `<select class="model-select text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-1 py-0.5 w-full" data-dataset-id="${params.data.id}" data-dataset-name="${params.data.name}" data-current-model="${currentModel}" data-doc-count="${params.data.document_num || 0}">${options}</select>`;
+				},
+				onCellClicked: () => {} // prevent row click
+			}
+		];
+
+		const gridOptions: GridOptions = {
+			theme: 'legacy',
+			columnDefs: columnDefs,
+			rowData: allDatasets,
+			defaultColDef: {
+				sortable: true,
+				filter: true,
+				resizable: true
+			},
+			enableCellTextSelection: true,
+			ensureDomOrder: true,
+			animateRows: true,
+			pagination: true,
+			paginationPageSize: 15,
+			paginationPageSizeSelector: [10, 15, 30],
+			domLayout: 'autoHeight',
+			onCellClicked: () => {}
+		};
+
+		if (modelsGridApi) {
+			modelsGridApi.destroy();
+		}
+
+		modelsGridApi = createGrid(modelsGridContainer, gridOptions);
+
+		// Attach change listeners to select dropdowns after grid renders
+		setTimeout(() => {
+			if (!modelsGridContainer) return;
+			modelsGridContainer.addEventListener('change', (e: Event) => {
+				const target = e.target as HTMLSelectElement;
+				if (!target.classList.contains('model-select')) return;
+
+				const datasetId = target.dataset.datasetId || '';
+				const datasetName = target.dataset.datasetName || '';
+				const currentModel = target.dataset.currentModel || '';
+				const docCount = parseInt(target.dataset.docCount || '0', 10);
+				const newModel = target.value;
+
+				if (newModel === currentModel) return;
+
+				// Show warning dialog
+				pendingModelChange = {
+					datasetId,
+					datasetName,
+					currentModel,
+					newModel,
+					documentCount: docCount
+				};
+				reparseAfterChange = true;
+				showModelChangeDialog = true;
+			});
+		}, 200);
+	}
+
+	async function confirmModelChange() {
+		if (!pendingModelChange) return;
+
+		changingModel = true;
+		try {
+			const response = await fetch(`/api/v1/ragflow/datasets/${pendingModelChange.datasetId}/embedding-model`, {
+				method: 'PUT',
+				headers: getAuthHeaders(),
+				body: JSON.stringify({
+					embedding_model: pendingModelChange.newModel,
+					reparse: reparseAfterChange
+				})
+			});
+
+			if (!response.ok) {
+				const errData = await response.json().catch(() => ({}));
+				throw new Error(errData.detail || 'Failed to change embedding model');
+			}
+
+			const result = await response.json();
+			toast.success(`Model changed for "${pendingModelChange.datasetName}"${reparseAfterChange ? ` - re-parsing ${result.documents_affected} docs` : ''}`);
+
+			// Refresh datasets to show updated model
+			await loadAllDatasets();
+			setTimeout(() => initializeModelsGrid(), 150);
+		} catch (error: any) {
+			console.error('Model change failed:', error);
+			toast.error(`Failed: ${error.message}`);
+		} finally {
+			changingModel = false;
+			showModelChangeDialog = false;
+			pendingModelChange = null;
+		}
+	}
+
+	function cancelModelChange() {
+		showModelChangeDialog = false;
+		pendingModelChange = null;
+		// Re-initialize grid to reset dropdown values
+		setTimeout(() => initializeModelsGrid(), 100);
+	}
+
+	async function saveEmbeddingConfig() {
+		savingConfig = true;
+		try {
+			const response = await fetch('/api/v1/ragflow/embedding-config', {
+				method: 'POST',
+				headers: getAuthHeaders(),
+				body: JSON.stringify(embeddingConfig)
+			});
+
+			if (!response.ok) {
+				throw new Error('Failed to save config');
+			}
+
+			toast.success('Embedding config saved');
+			// Reload models list (may include new custom/TEI models)
+			await loadEmbeddingModels();
+		} catch (error: any) {
+			console.error('Save config failed:', error);
+			toast.error(`Failed to save: ${error.message}`);
+		} finally {
+			savingConfig = false;
+		}
+	}
+
+	async function loadModelsTab() {
+		loadingModels = true;
+		try {
+			await Promise.all([loadEmbeddingModels(), loadEmbeddingConfig()]);
+			if (allDatasets.length === 0) {
+				await loadAllDatasets();
+			}
+			setTimeout(() => initializeModelsGrid(), 150);
+		} finally {
+			loadingModels = false;
 		}
 	}
 
@@ -625,7 +891,7 @@
 				disabled={testingConnection}
 				class="px-3 py-1 text-xs bg-gray-600 hover:bg-gray-700 text-white rounded disabled:opacity-50"
 			>
-				🔄 Re-test
+				Re-test
 			</button>
 		</div>
 	</div>
@@ -638,7 +904,7 @@
 				? 'text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-400'
 				: 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'}"
 		>
-			🌐 Sys RAG
+			Sys RAG
 		</button>
 		<button
 			on:click={() => (activeTab = 'users')}
@@ -646,7 +912,7 @@
 				? 'text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-400'
 				: 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'}"
 		>
-			👥 Users RAG
+			Users RAG
 		</button>
 		<button
 			on:click={() => (activeTab = 'files')}
@@ -654,7 +920,15 @@
 				? 'text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-400'
 				: 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'}"
 		>
-			📁 Files
+			Files
+		</button>
+		<button
+			on:click={() => { activeTab = 'models'; loadModelsTab(); }}
+			class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'models'
+				? 'text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-400'
+				: 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'}"
+		>
+			Models
 		</button>
 	</div>
 
@@ -667,7 +941,7 @@
 				on:click={loadAllDatasets}
 				class="px-3 py-1 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded"
 			>
-				🔄 Refresh
+				Refresh
 			</button>
 		</div>
 
@@ -712,7 +986,7 @@
 								target="_blank"
 								class="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
 							>
-								Open in RAGFlow ↗
+								Open in RAGFlow
 							</a>
 						</div>
 					</div>
@@ -759,7 +1033,7 @@
 					}}
 					class="text-xs text-gray-500 hover:text-gray-700"
 				>
-					✕ Close
+					Close
 				</button>
 			</div>
 
@@ -775,7 +1049,7 @@
 						on:click={() => createRAGFlowAccount(selectedUser)}
 						class="px-4 py-2 text-sm bg-green-600 hover:bg-green-700 text-white rounded"
 					>
-						➕ Create First Dataset
+						Create First Dataset
 					</button>
 				</div>
 			{:else}
@@ -811,7 +1085,7 @@
 									target="_blank"
 									class="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
 								>
-									Open in RAGFlow ↗
+									Open in RAGFlow
 								</a>
 							</div>
 						</div>
@@ -833,7 +1107,7 @@
 						disabled={loadingFiles}
 						class="px-3 py-1 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded disabled:opacity-50"
 					>
-						{loadingFiles ? '⏳ Loading...' : '🔄 Refresh'}
+						{loadingFiles ? 'Loading...' : 'Refresh'}
 					</button>
 				</div>
 			</div>
@@ -906,4 +1180,167 @@
 			{/if}
 		</div>
 	{/if}
+
+	<!-- Tab Content: Models -->
+	{#if activeTab === 'models'}
+		<div class="space-y-4">
+			<!-- Config Section -->
+			<div class="p-4 bg-gray-50 dark:bg-gray-850 rounded-lg border border-gray-200 dark:border-gray-700">
+				<h4 class="text-sm font-medium mb-3">Embedding Configuration</h4>
+				<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+					<div>
+						<label for="default-model" class="block text-xs font-medium mb-1">
+							Default Embedding Model
+						</label>
+						<select
+							id="default-model"
+							bind:value={embeddingConfig.default_embedding_model}
+							class="w-full rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700"
+						>
+							{#each embeddingModels as model}
+								<option value={model.name}>{model.name} ({model.type})</option>
+							{/each}
+						</select>
+						<p class="text-[11px] text-gray-400 mt-1">Used when creating new datasets</p>
+					</div>
+					<div>
+						<label for="tei-endpoint" class="block text-xs font-medium mb-1">
+							TEI Endpoint (optional)
+						</label>
+						<input
+							id="tei-endpoint"
+							type="text"
+							bind:value={embeddingConfig.tei_endpoint}
+							placeholder="http://tei-cpu:8080"
+							class="w-full rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700"
+						/>
+						<p class="text-[11px] text-gray-400 mt-1">Text Embeddings Inference server URL</p>
+					</div>
+				</div>
+				<div class="mt-3 flex justify-end">
+					<button
+						on:click={saveEmbeddingConfig}
+						disabled={savingConfig}
+						class="px-4 py-2 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded disabled:opacity-50"
+					>
+						{savingConfig ? 'Saving...' : 'Save Config'}
+					</button>
+				</div>
+			</div>
+
+			<!-- Dataset Embedding Models Grid -->
+			<div>
+				<div class="flex items-center justify-between mb-2">
+					<h4 class="text-sm font-medium">Dataset Embedding Models</h4>
+					<button
+						on:click={loadModelsTab}
+						disabled={loadingModels}
+						class="px-3 py-1 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded disabled:opacity-50"
+					>
+						{loadingModels ? 'Loading...' : 'Refresh'}
+					</button>
+				</div>
+
+				{#if loadingModels}
+					<div class="flex items-center justify-center p-8">
+						<div class="animate-spin rounded-full h-8 w-8 border-2 border-gray-500 border-t-transparent"></div>
+						<span class="ml-3 text-sm">Loading models...</span>
+					</div>
+				{:else if allDatasets.length === 0}
+					<div class="p-8 text-center bg-gray-50 dark:bg-gray-850 rounded-lg">
+						<p class="text-sm text-gray-500">No datasets found.</p>
+					</div>
+				{:else}
+					<div class="mb-2 text-xs text-gray-500">
+						{allDatasets.length} datasets - select a different model in the "Change Model" column to update
+					</div>
+					<div
+						bind:this={modelsGridContainer}
+						class="{darkMode ? 'ag-theme-quartz-dark' : 'ag-theme-quartz'}"
+						style="width: 100%;"
+					/>
+				{/if}
+			</div>
+		</div>
+	{/if}
 </div>
+
+<!-- Warning Modal: Model Change Confirmation -->
+{#if showModelChangeDialog && pendingModelChange}
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" on:click|self={cancelModelChange}>
+		<div class="bg-white dark:bg-gray-800 rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
+			<!-- Warning Icon -->
+			<div class="flex items-center gap-3 mb-4">
+				<div class="flex-shrink-0 w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
+					<svg class="w-5 h-5 text-amber-600 dark:text-amber-400" fill="currentColor" viewBox="0 0 20 20">
+						<path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+					</svg>
+				</div>
+				<h3 class="text-base font-semibold text-gray-900 dark:text-gray-100">
+					Change Embedding Model
+				</h3>
+			</div>
+
+			<!-- Warning Message -->
+			<div class="mb-4 p-3 bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800 rounded-lg">
+				<p class="text-sm text-amber-800 dark:text-amber-300">
+					Changing the embedding model for <strong>{pendingModelChange.datasetName}</strong> requires re-chunking all <strong>{pendingModelChange.documentCount}</strong> document{pendingModelChange.documentCount !== 1 ? 's' : ''}. Existing embeddings will become incompatible.
+				</p>
+			</div>
+
+			<!-- Model Change Details -->
+			<div class="mb-4 space-y-2">
+				<div class="flex items-center gap-2 text-sm">
+					<span class="text-gray-500 w-20">Current:</span>
+					<span class="px-2 py-0.5 text-xs rounded bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300">
+						{pendingModelChange.currentModel || 'none'}
+					</span>
+				</div>
+				<div class="flex items-center gap-2 text-sm">
+					<span class="text-gray-500 w-20">New:</span>
+					<span class="px-2 py-0.5 text-xs rounded bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
+						{pendingModelChange.newModel}
+					</span>
+				</div>
+			</div>
+
+			<!-- Reparse Checkbox -->
+			<label class="flex items-start gap-2 mb-5 cursor-pointer">
+				<input
+					type="checkbox"
+					bind:checked={reparseAfterChange}
+					class="mt-0.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+				/>
+				<div>
+					<span class="text-sm font-medium text-gray-700 dark:text-gray-300">
+						Trigger re-parsing after change
+					</span>
+					<span class="block text-[11px] text-gray-400">(recommended)</span>
+				</div>
+			</label>
+
+			<!-- Actions -->
+			<div class="flex justify-end gap-3">
+				<button
+					on:click={cancelModelChange}
+					disabled={changingModel}
+					class="px-4 py-2 text-sm text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg disabled:opacity-50"
+				>
+					Cancel
+				</button>
+				<button
+					on:click={confirmModelChange}
+					disabled={changingModel}
+					class="px-4 py-2 text-sm text-white bg-amber-600 hover:bg-amber-700 rounded-lg disabled:opacity-50 flex items-center gap-2"
+				>
+					{#if changingModel}
+						<div class="animate-spin rounded-full h-3.5 w-3.5 border-2 border-white border-t-transparent"></div>
+						Changing...
+					{:else}
+						Confirm Change
+					{/if}
+				</button>
+			</div>
+		</div>
+	</div>
+{/if}

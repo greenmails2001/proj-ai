@@ -10,6 +10,13 @@ type TextStreamUpdate = {
 	selectedModelId?: any;
 	error?: any;
 	usage?: ResponseUsage;
+	progress?: ProgressEventData;
+};
+
+type ProgressEventData = {
+	type: 'tool_start' | 'tool_end' | 'llm_start' | 'llm_end' | 'step_start' | 'step_end' | 'thinking' | 'error';
+	timestamp?: number;
+	data: Record<string, any>;
 };
 
 type ResponseUsage = {
@@ -52,7 +59,13 @@ async function* openAIStreamToIterator(
 		if (!value) {
 			continue;
 		}
+
+		// Check SSE event type first (for LangGraph progress events)
+		// LangGraph sends: event: progress\ndata: {...}
+		// eventsource-parser ParsedEvent has: { type: 'event', event?: string, data: string, id?: string }
+		const eventType = (value as any).event || '';
 		const data = value.data;
+
 		if (data.startsWith('[DONE]')) {
 			yield { done: true, value: '' };
 			break;
@@ -60,11 +73,50 @@ async function* openAIStreamToIterator(
 
 		try {
 			const parsedData = JSON.parse(data);
-			console.log(parsedData);
+
+			// Handle SSE event type: progress (from LangGraph)
+			if (eventType === 'progress') {
+				console.log('📊 Progress event:', parsedData);
+				yield {
+					done: false,
+					value: '',
+					progress: {
+						type: parsedData.type,
+						timestamp: parsedData.timestamp,
+						data: parsedData.data || parsedData
+					}
+				};
+				continue;
+			}
+
+			// Handle SSE event type: done
+			if (eventType === 'done') {
+				console.log('✅ Stream done:', parsedData);
+				yield { done: true, value: '' };
+				break;
+			}
+
+			// Handle SSE event type: error
+			if (eventType === 'error') {
+				console.error('❌ Stream error:', parsedData);
+				yield { done: true, value: '', error: parsedData.error || parsedData };
+				break;
+			}
+
+			// Log for debugging
+			if (eventType) {
+				console.log(`📨 SSE event [${eventType}]:`, parsedData);
+			}
 
 			if (parsedData.error) {
 				yield { done: true, value: '', error: parsedData.error };
 				break;
+			}
+
+			// Handle progress events from LangGraph (legacy format in data)
+			if (parsedData.progress) {
+				yield { done: false, value: '', progress: parsedData.progress };
+				continue;
 			}
 
 			if (parsedData.sources) {
@@ -104,6 +156,10 @@ async function* streamLargeDeltasAsRandomChunks(
 		}
 
 		if (textStreamUpdate.error) {
+			yield textStreamUpdate;
+			continue;
+		}
+		if (textStreamUpdate.progress) {
 			yield textStreamUpdate;
 			continue;
 		}

@@ -83,11 +83,11 @@
 <div
 	class="{(filteredItems ?? []).length > 0
 		? ''
-		: 'hidden'} rounded-2xl shadow-lg border border-gray-200 dark:border-gray-800 flex flex-col bg-white dark:bg-gray-850 p-1
-		{char === '/' && activeTab === 'hbcai' ? 'w-96' : 'w-72'}"
+		: 'hidden'} rounded-2xl shadow-lg border border-gray-200 dark:border-gray-800 flex flex-col bg-white dark:bg-gray-850 p-1.5
+		{char === '/' && activeTab === 'hbcai' ? 'w-[500px]' : 'w-80'}"
 	id="suggestions-container"
 >
-	<div class="overflow-y-auto scrollbar-thin max-h-60">
+	<div class="overflow-y-auto scrollbar-thin max-h-[420px]">
 		{#if !loading}
 			{#if char === '/'}
 				<!-- Tab switcher for / commands -->
@@ -122,9 +122,24 @@
 						onSelect={(e) => {
 							const { type, data } = e;
 
-							if (type === 'hbcai-command') {
-								// Insert the query text that will be sent to LangGraph
+							if (type === 'hbcai-command' || type === 'hbcai-template') {
+								// Insert the query text
 								insertTextHandler(data.query);
+
+								// Clear filtered items to close dropdown immediately
+								filteredItems = [];
+
+								// For local commands (e.g., /excelai), trigger auto-submit
+								if (data.isLocal) {
+									onSelect({
+										type: 'hbcai-local-command',
+										data: data
+									});
+								}
+							} else if (type === 'hbcai-navigate') {
+								// Update input to show current path (for tree navigation)
+								insertTextHandler(data.path);
+								// Keep dropdown open by NOT clearing filteredItems
 							}
 						}}
 					/>

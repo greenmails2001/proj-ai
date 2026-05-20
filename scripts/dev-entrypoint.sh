@@ -5,8 +5,10 @@ echo "===▶ Start Open WebUI DEV (FE + BE) ==="
 echo "Backend : ${BACKEND_PORT:-8080} (internal)  → external ${WEBUI_PORT:-7000}"
 echo "Frontend: 5173 (external 5174)"
 
-# Kích hoạt venv
-. /opt/venv/bin/activate
+# Kích hoạt venv nếu có, fallback sang system Python
+if [ -f /opt/venv/bin/activate ]; then
+  . /opt/venv/bin/activate
+fi
 
 # Log version
 python -V || true

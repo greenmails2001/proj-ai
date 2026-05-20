@@ -94,6 +94,15 @@
 		if (userSettings) {
 			await settings.set(userSettings.ui);
 
+			// Apply themeStyle from backend if available (cross-device sync)
+			if (userSettings.ui?.themeStyle) {
+				const backendTheme = userSettings.ui.themeStyle;
+				document.body.classList.remove('theme-default', 'theme-claude', 'theme-n9');
+				document.body.classList.add(`theme-${backendTheme}`);
+				localStorage.setItem('themeStyle', backendTheme);
+				console.log('[App Layout] Applied theme from backend:', backendTheme);
+			}
+
 			if (cb) {
 				await cb();
 			}
@@ -146,7 +155,7 @@
 		// Apply theme style from localStorage (ensure it persists on refresh)
 		const savedThemeStyle = localStorage.getItem('themeStyle');
 		if (savedThemeStyle) {
-			document.body.classList.remove('theme-default', 'theme-claude');
+			document.body.classList.remove('theme-default', 'theme-claude', 'theme-n9');
 			document.body.classList.add(`theme-${savedThemeStyle}`);
 			console.log('[App Layout] Applied theme style from localStorage:', savedThemeStyle);
 		}

@@ -56,6 +56,8 @@
 	import StatusHistory from './ResponseMessage/StatusHistory.svelte';
 	import FullHeightIframe from '$lib/components/common/FullHeightIframe.svelte';
 	import { ArtifactsPanel } from '$lib/components/artifacts';
+	import { AgenticLoopDisplay } from '$lib/components/chat/Messages/Progress';
+	import { getMessageProgressEvents } from '$lib/stores/progressEvents';
 
 	// Claude-style Artifacts
 	import { parseArtifact, detectCodeBlockArtifacts } from '$lib/utils/artifacts';
@@ -188,6 +190,17 @@
 		onHITLAction(detail);
 	}
 
+	// Progress Events (AgenticLoopDisplay)
+	$: progressEvents = getMessageProgressEvents(message.id);
+
+	// Debug: Log progress events changes
+	$: if ($progressEvents && $progressEvents.length > 0) {
+		console.log(`[ResponseMessage] Progress events for ${message.id}:`, $progressEvents.length, $progressEvents);
+	}
+
+	// Debug: Log message.done state
+	$: console.log(`[ResponseMessage] Message ${message.id} done=${message.done}, events=${$progressEvents?.length || 0}`);
+
 	let citationsElement: HTMLDivElement;
 	let buttonsContainerElement: HTMLDivElement;
 	let showDeleteConfirm = false;
@@ -240,6 +253,11 @@
 	// Extract LangGraph steps with pattern information for enhanced rendering
 	$: langGraphSteps = message.content ? extractLangGraphSteps(message.content, !message.done) : [];
 	$: useLangGraphRenderer = message.content ? hasLangGraphPatternSteps(message.content) : false;
+
+	// Extract user query from parent message for language detection (localization)
+	$: userQuery = message.parentId && history.messages[message.parentId]?.role === 'user'
+		? history.messages[message.parentId].content || ''
+		: '';
 
 	// When using LangGraphRenderer, strip steps from content to show only Final Answer
 	// This prevents duplicate rendering (timeline + raw "Step 1:" text)
@@ -1057,6 +1075,16 @@
 							/>
 						{/if}
 
+						<!-- LangGraph Progress Indicator (Claude Code style) -->
+						<!-- FIX: Always show if events exist, regardless of message.done state -->
+						<!-- Previous condition could hide component when message.done=true before events arrive -->
+						{#if $progressEvents.length > 0}
+							<AgenticLoopDisplay events={$progressEvents} showThinking={!message.done} />
+						{:else if !message.done}
+							<!-- Show spinner while loading, even if no events yet -->
+							<div class="text-gray-500 text-sm italic py-2">Đang suy nghĩ...</div>
+						{/if}
+
 						{#if message?.files && message.files?.filter((f) => f.type === 'image').length > 0}
 							<div class="my-1 w-full flex overflow-x-auto gap-2 flex-wrap">
 								{#each message.files as file}
@@ -1311,6 +1339,7 @@
 												steps={langGraphSteps}
 												isStreaming={!message.done}
 												{chatId}
+												queryText={userQuery}
 												on:openArtifact={(e) => {
 													// Open sub-block artifact in Frame B
 													const { artifact } = e.detail;

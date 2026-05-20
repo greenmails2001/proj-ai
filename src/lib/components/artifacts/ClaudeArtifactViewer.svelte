@@ -11,30 +11,115 @@
 	 * - Artifact versioning (version X of Y)
 	 * - Navigation (prev/next)
 	 * - Type-specific rendering
+	 * - LangGraph integration: PDF, DOCX, XLSX, Image preview
 	 */
 
-	import { onMount } from 'svelte';
+	import { onMount, onDestroy } from 'svelte';
 	import {
 		selectedArtifact,
 		viewMode,
 		artifacts,
 		claudeArtifactsActions
 	} from '$lib/stores/claudeArtifacts';
-	import { downloadArtifact, copyArtifactToClipboard } from '$lib/utils/artifacts';
+	import {
+		downloadArtifact,
+		copyArtifactToClipboard,
+		base64ToBlobUrl,
+		isBinaryArtifactType
+	} from '$lib/utils/artifacts';
 
 	import ClaudeSandbox from './ClaudeSandbox.svelte';
 	import DashboardCanvas from './DashboardCanvas.svelte';
 	import MermaidDiagram from './MermaidDiagram.svelte';
 	import BpmnArtifact from '$custom/BpmnArtifact.svelte';
 
+	// AI-Docs Viewers for LangGraph integration
+	import PdfViewer from '$lib/plugins/viewers/PdfViewer.svelte';
+	import DocxViewer from '$lib/plugins/viewers/DocxViewer.svelte';
+	import XlsxViewer from '$lib/plugins/viewers/XlsxViewer.svelte';
+	import ImageViewer from '$lib/plugins/viewers/ImageViewer.svelte';
+
+	// Markdown rendering
+	import { marked } from 'marked';
+
+	// Configure marked
+	marked.setOptions({
+		breaks: true,
+		gfm: true
+	});
+
 	export let darkMode: boolean = false;
 	export let allowSameOrigin: boolean = false;
 	export let allowForms: boolean = false;
 
 	let showCodeView: boolean = false;
+	let blobUrls: Map<string, string> = new Map(); // Track blob URLs for cleanup
 
 	// Sync with store
 	$: showCodeView = $viewMode === 'code';
+
+	// Create blob URL for binary artifacts
+	$: binaryFileUrl = (() => {
+		if (!$selectedArtifact || !isBinaryArtifactType($selectedArtifact.type)) {
+			return null;
+		}
+
+		const cacheKey = $selectedArtifact.id;
+		if (blobUrls.has(cacheKey)) {
+			return blobUrls.get(cacheKey)!;
+		}
+
+		// Determine MIME type
+		const mimeTypes: Record<string, string> = {
+			'application/pdf': 'application/pdf',
+			'application/vnd.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+			'application/vnd.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+			'image/png': 'image/png',
+			'image/jpeg': 'image/jpeg'
+		};
+
+		const mimeType = mimeTypes[$selectedArtifact.type] || 'application/octet-stream';
+		const url = base64ToBlobUrl($selectedArtifact.content, mimeType);
+		blobUrls.set(cacheKey, url);
+		return url;
+	})();
+
+	// Create file object for viewers (matches FileInfo interface from plugins/types.ts)
+	$: viewerFile = binaryFileUrl ? {
+		url: binaryFileUrl,
+		filename: `${$selectedArtifact?.identifier || 'artifact'}.${getExtension($selectedArtifact?.type || '')}`,
+		extension: getExtension($selectedArtifact?.type || ''),
+		title: $selectedArtifact?.title || 'Artifact',
+		mimeType: getMimeTypeForViewer($selectedArtifact?.type || '')
+	} : null;
+
+	function getMimeTypeForViewer(type: string): string {
+		const mimeTypes: Record<string, string> = {
+			'application/pdf': 'application/pdf',
+			'application/vnd.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+			'application/vnd.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+			'image/png': 'image/png',
+			'image/jpeg': 'image/jpeg'
+		};
+		return mimeTypes[type] || 'application/octet-stream';
+	}
+
+	function getExtension(type: string): string {
+		const extensions: Record<string, string> = {
+			'application/pdf': 'pdf',
+			'application/vnd.docx': 'docx',
+			'application/vnd.xlsx': 'xlsx',
+			'image/png': 'png',
+			'image/jpeg': 'jpg'
+		};
+		return extensions[type] || 'bin';
+	}
+
+	// Cleanup blob URLs on destroy
+	onDestroy(() => {
+		blobUrls.forEach((url) => URL.revokeObjectURL(url));
+		blobUrls.clear();
+	});
 
 	function toggleViewMode() {
 		claudeArtifactsActions.toggleViewMode();
@@ -183,6 +268,34 @@
 							bpmnXml={$selectedArtifact.content}
 							nodeStates={$selectedArtifact.metadata || {}}
 							title={$selectedArtifact.title}
+						/>
+					<!-- LangGraph Document Types -->
+					{:else if $selectedArtifact.type === 'application/pdf' && viewerFile}
+						<PdfViewer
+							file={viewerFile}
+							height="500px"
+							showToolbar={true}
+						/>
+					{:else if $selectedArtifact.type === 'application/vnd.docx' && viewerFile}
+						<DocxViewer
+							file={viewerFile}
+							height="500px"
+							showToolbar={true}
+						/>
+					{:else if $selectedArtifact.type === 'application/vnd.xlsx' && viewerFile}
+						<XlsxViewer
+							file={viewerFile}
+							height="500px"
+							showToolbar={true}
+						/>
+					{:else if $selectedArtifact.type === 'text/markdown'}
+						<div class="markdown-preview prose dark:prose-invert max-w-none p-4">
+							{@html marked($selectedArtifact.content)}
+						</div>
+					{:else if ($selectedArtifact.type === 'image/png' || $selectedArtifact.type === 'image/jpeg') && viewerFile}
+						<ImageViewer
+							file={viewerFile}
+							height="500px"
 						/>
 					{:else}
 						<div class="unsupported-type p-4 bg-yellow-50 dark:bg-yellow-900/20

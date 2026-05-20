@@ -355,6 +355,7 @@
 
 	function buildGridOptions(): GridOptions {
 		const baseOptions: GridOptions = {
+			theme: 'legacy',  // Use legacy CSS themes (ag-grid.css) instead of Theming API
 			columnDefs,
 			rowData,
 			rowHeight,

@@ -1,25 +1,30 @@
 <script lang="ts">
 	/**
 	 * HBCG Settings - Admin GUI for HBCG LLM Configuration
-	 * Following Open WebUI Admin theme standards
 	 *
 	 * Features:
 	 * - Multi-provider LLM selection (OpenAI, Anthropic, Ollama, Groq, Azure)
-	 * - Pattern-specific model recommendations
-	 * - Priority-based model selection
-	 * - API key configuration
+	 * - Pattern-specific model configuration
+	 * - Auto-save to database on change (debounced)
+	 * - Only verify provider API when Test button clicked
 	 */
 	import { onMount, getContext } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { getHbcgConfig, setHbcgConfig } from '$lib/apis/configs';
 
 	const i18n = getContext('i18n');
 
 	export let saveHandler: Function = () => {};
 
-	// API Base - goes through LangGraph server
+	// Get token from context
+	let token = '';
+	const userStore = getContext('user');
+	$: if ($userStore) token = $userStore.token;
+
+	// LangGraph API for testing only
 	const LANGGRAPH_API = 'https://192.168.1.247:8100';
 
-	// Tabs configuration
+	// Tabs
 	const tabs = [
 		{ id: 'providers', label: '1. LLM Providers', icon: 'cloud' },
 		{ id: 'models', label: '2. Model Selection', icon: 'cpu' },
@@ -31,35 +36,56 @@
 	let activeTab = 'providers';
 	let isLoading = false;
 	let isSaving = false;
+	let saveTimeout: ReturnType<typeof setTimeout> | null = null;
 
-	// Provider settings
+	// Provider settings with full model lists
 	let providers = {
 		openai: {
 			enabled: true,
 			isDefault: true,
 			apiKey: '',
 			apiKeySet: false,
-			models: ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-3.5-turbo']
+			models: [
+				'gpt-4o', 'gpt-4o-mini', 'gpt-4o-2024-11-20', 'gpt-4o-audio-preview',
+				'gpt-4-turbo', 'gpt-4-turbo-preview', 'gpt-4', 'gpt-4-0125-preview',
+				'o1', 'o1-mini', 'o1-preview', 'o3-mini',
+				'gpt-3.5-turbo', 'gpt-3.5-turbo-0125'
+			]
 		},
 		anthropic: {
 			enabled: false,
 			isDefault: false,
 			apiKey: '',
 			apiKeySet: false,
-			models: ['claude-3-5-sonnet-latest', 'claude-3-5-haiku-latest', 'claude-3-opus-latest']
+			models: [
+				'claude-3-5-sonnet-latest', 'claude-3-5-sonnet-20241022',
+				'claude-3-5-haiku-latest', 'claude-3-5-haiku-20241022',
+				'claude-3-opus-latest', 'claude-3-opus-20240229',
+				'claude-3-sonnet-20240229', 'claude-3-haiku-20240307'
+			]
 		},
 		ollama: {
 			enabled: false,
 			isDefault: false,
 			baseUrl: 'http://ollama:11434',
-			models: ['qwen2.5:14b', 'llama3.1:8b', 'mistral:7b']
+			models: [
+				'qwen2.5:72b', 'qwen2.5:32b', 'qwen2.5:14b', 'qwen2.5:7b',
+				'qwen2.5-coder:32b', 'qwen2.5-coder:14b',
+				'llama3.3:70b', 'llama3.2:90b', 'llama3.1:70b', 'llama3.1:8b',
+				'deepseek-r1:70b', 'deepseek-r1:32b', 'deepseek-r1:14b', 'deepseek-coder-v2:16b',
+				'mistral:7b', 'mixtral:8x7b', 'codellama:34b', 'phi3:14b'
+			]
 		},
 		groq: {
 			enabled: false,
 			isDefault: false,
 			apiKey: '',
 			apiKeySet: false,
-			models: ['llama-3.3-70b-versatile', 'mixtral-8x7b-32768']
+			models: [
+				'llama-3.3-70b-versatile', 'llama-3.1-70b-versatile',
+				'llama-3.1-8b-instant', 'mixtral-8x7b-32768',
+				'gemma2-9b-it', 'llama-guard-3-8b'
+			]
 		},
 		azure: {
 			enabled: false,
@@ -68,15 +94,13 @@
 			apiKeySet: false,
 			endpoint: '',
 			deploymentName: '',
-			models: ['gpt-4o', 'gpt-4o-mini']
+			models: ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-4', 'gpt-35-turbo']
 		}
 	};
 
-	// Default model selection
 	let defaultModel = 'gpt-4o-mini';
 	let defaultProvider = 'openai';
 
-	// Pattern-specific models
 	let patternModels = {
 		'04_reflection': 'gpt-4o',
 		'17_reasoning': 'gpt-4o',
@@ -87,7 +111,6 @@
 		'default': 'gpt-4o-mini'
 	};
 
-	// Priority rules
 	let priorityRules = {
 		critical: { model: 'gpt-4o', timeout: 60 },
 		high: { model: 'gpt-4o-mini', timeout: 45 },
@@ -117,82 +140,84 @@
 		await loadSettings();
 	});
 
+	// Load settings from database
 	async function loadSettings() {
+		if (!token) return;
 		isLoading = true;
 		try {
-			// Load from localStorage first
-			const saved = localStorage.getItem('hbcg_settings');
-			if (saved) {
-				const parsed = JSON.parse(saved);
-				if (parsed.providers) {
-					// Merge saved providers with defaults (preserve structure)
-					Object.keys(parsed.providers).forEach(key => {
+			const config = await getHbcgConfig(token);
+			if (config) {
+				if (config.providers) {
+					Object.keys(config.providers).forEach(key => {
 						if (providers[key]) {
-							providers[key] = { ...providers[key], ...parsed.providers[key] };
+							// Preserve default models list, merge other settings
+							const defaultModels = providers[key].models;
+							providers[key] = { ...providers[key], ...config.providers[key] };
+							// Restore models list if empty
+							if (!config.providers[key].models || config.providers[key].models.length === 0) {
+								providers[key].models = defaultModels;
+							}
+							// Restore apiKey if saved
+							if (config.providers[key].apiKey) {
+								providers[key].apiKey = config.providers[key].apiKey;
+							}
 						}
 					});
 				}
-				if (parsed.defaultModel) defaultModel = parsed.defaultModel;
-				if (parsed.defaultProvider) defaultProvider = parsed.defaultProvider;
-				if (parsed.patternModels) patternModels = { ...patternModels, ...parsed.patternModels };
-				if (parsed.priorityRules) priorityRules = { ...priorityRules, ...parsed.priorityRules };
-			}
-
-			// Try to load from server
-			try {
-				const response = await fetch(`${LANGGRAPH_API}/hbcg/settings`, {
-					method: 'GET',
-					headers: { 'Content-Type': 'application/json' }
-				});
-				if (response.ok) {
-					const serverData = await response.json();
-					// Merge server settings if available
-					if (serverData.default_model) defaultModel = serverData.default_model;
-					if (serverData.default_provider) defaultProvider = serverData.default_provider;
-				}
-			} catch (e) {
-				console.log('Server settings not available, using local');
+				if (config.defaultModel) defaultModel = config.defaultModel;
+				if (config.defaultProvider) defaultProvider = config.defaultProvider;
+				if (config.patternModels) patternModels = { ...patternModels, ...config.patternModels };
+				if (config.priorityRules) priorityRules = { ...priorityRules, ...config.priorityRules };
 			}
 		} catch (e: any) {
-			console.error('Failed to load settings:', e);
+			console.error('Failed to load HBCG settings:', e);
 		} finally {
 			isLoading = false;
 		}
 	}
 
-	async function saveSettings() {
+	// Auto-save to database (debounced 500ms)
+	function autoSave() {
+		if (saveTimeout) clearTimeout(saveTimeout);
+		saveTimeout = setTimeout(async () => {
+			await saveToDatabase();
+		}, 500);
+	}
+
+	// Save to database only (no API verification)
+	async function saveToDatabase() {
+		if (!token) return;
 		isSaving = true;
 		try {
-			const settings = {
-				providers,
+			const config = {
+				providers: Object.fromEntries(
+					Object.entries(providers).map(([k, v]) => [k, {
+						enabled: v.enabled,
+						isDefault: v.isDefault,
+						apiKey: v.apiKey || '',  // Save API key to DB
+						baseUrl: v.baseUrl,
+						endpoint: v.endpoint,
+						deploymentName: v.deploymentName
+					}])
+				),
 				defaultModel,
 				defaultProvider,
 				patternModels,
-				priorityRules,
-				updatedAt: new Date().toISOString()
+				priorityRules
 			};
-
-			// Save to localStorage
-			localStorage.setItem('hbcg_settings', JSON.stringify(settings));
-
-			// Try to save to server
-			try {
-				await fetch(`${LANGGRAPH_API}/hbcg/settings`, {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify(settings)
-				});
-			} catch (e) {
-				console.log('Server save not available');
-			}
-
-			toast.success($i18n.t('HBCG settings saved successfully!'));
-			saveHandler();
+			await setHbcgConfig(token, config);
+			toast.success('Settings saved', { duration: 1500 });
 		} catch (e: any) {
-			toast.error(`Failed to save: ${e.message}`);
+			toast.error(`Save failed: ${e}`);
 		} finally {
 			isSaving = false;
 		}
+	}
+
+	// Manual save with full settings
+	async function saveSettings() {
+		await saveToDatabase();
+		saveHandler();
 	}
 
 	function setDefaultProvider(provider: string) {
@@ -200,17 +225,16 @@
 			providers[p].isDefault = (p === provider);
 		});
 		defaultProvider = provider;
-
-		// Set default model from this provider
 		if (providers[provider].models.length > 0) {
 			defaultModel = providers[provider].models[0];
 		}
+		autoSave();
 	}
 
+	// Test LLM - only called when user clicks Test button (Tab 5)
 	async function testLLM() {
 		isTesting = true;
 		testResult = '';
-
 		try {
 			const response = await fetch(`${LANGGRAPH_API}/runs/invoke`, {
 				method: 'POST',
@@ -222,20 +246,16 @@
 						user_id: 'admin-test'
 					},
 					config: {
-						configurable: {
-							thread_id: `test-${Date.now()}`
-						}
+						configurable: { thread_id: `test-${Date.now()}` }
 					}
 				})
 			});
-
 			if (response.ok) {
 				const data = await response.json();
 				testResult = data.output?.final_response || JSON.stringify(data, null, 2);
 				toast.success('LLM test completed!');
 			} else {
-				const errorText = await response.text();
-				testResult = `Error: ${response.status} - ${errorText}`;
+				testResult = `Error: ${response.status} - ${await response.text()}`;
 				toast.error('LLM test failed');
 			}
 		} catch (e: any) {
@@ -246,15 +266,9 @@
 		}
 	}
 
-	function getTabIcon(icon: string) {
-		switch (icon) {
-			case 'cloud': return 'M21.721 12.752a9.711 9.711 0 0 0-.945-5.003...';
-			case 'cpu': return 'M8 16.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0...';
-			case 'pattern': return 'M3 6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v12a3...';
-			case 'sort': return 'M2.5 3.5a.5.5 0 0 1 .5-.5h4a.5.5 0 0 1 0 1H...';
-			case 'flask': return 'M5.25 4.5A2.25 2.25 0 0 1 7.5 2.25h1.5a2...';
-			default: return '';
-		}
+	// Reactive auto-save when values change
+	$: if (defaultModel && defaultProvider && !isLoading) {
+		// Trigger save only after initial load
 	}
 </script>
 
@@ -270,17 +284,20 @@
 					<path fill-rule="evenodd" d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .913-.143Z" clip-rule="evenodd" />
 				</svg>
 				HBCG Settings
+				{#if isSaving}
+					<span class="text-xs text-gray-400 animate-pulse">Saving...</span>
+				{/if}
 			</div>
 			<div class="text-xs text-gray-500 dark:text-gray-400">
-				Configure LLM providers, models, and pattern-specific settings for HBCG workflow orchestration.
+				Configure LLM providers and pattern-specific models. Changes auto-save to database.
 			</div>
 		</div>
 
 		<hr class="border-gray-100 dark:border-gray-800" />
 
-		<!-- Layout: Tabs on left, Content on right -->
+		<!-- Layout -->
 		<div class="flex flex-row gap-4 min-h-[500px]">
-			<!-- Left sidebar tabs -->
+			<!-- Tabs -->
 			<div class="flex flex-col gap-1 min-w-[180px] border-r border-gray-200 dark:border-gray-700 pr-4">
 				{#each tabs as tab}
 					<button
@@ -297,210 +314,92 @@
 				{/each}
 			</div>
 
-			<!-- Right content area -->
+			<!-- Content -->
 			<div class="flex-1 overflow-y-auto">
 				{#if isLoading}
 					<div class="flex items-center justify-center h-40">
 						<div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
 					</div>
 				{:else if activeTab === 'providers'}
-					<!-- Tab 1: LLM Providers -->
+					<!-- Tab 1: Providers -->
 					<div class="space-y-4">
 						<div class="text-sm font-medium mb-3">Configure LLM Providers</div>
 
-						<!-- OpenAI -->
-						<div class="p-4 border rounded-lg dark:border-gray-700 {providers.openai.isDefault ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : ''}">
-							<div class="flex items-center justify-between mb-3">
-								<div class="flex items-center gap-2">
-									<input type="checkbox" bind:checked={providers.openai.enabled} class="w-4 h-4" />
-									<span class="font-medium">OpenAI</span>
-									{#if providers.openai.isDefault}
-										<span class="px-2 py-0.5 text-xs bg-blue-500 text-white rounded">DEFAULT</span>
-									{/if}
+						{#each Object.entries(providers) as [key, provider]}
+							<div class="p-4 border rounded-lg dark:border-gray-700 {provider.isDefault ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : ''}">
+								<div class="flex items-center justify-between mb-3">
+									<div class="flex items-center gap-2">
+										<input
+											type="checkbox"
+											bind:checked={providers[key].enabled}
+											on:change={autoSave}
+											class="w-4 h-4"
+										/>
+										<span class="font-medium capitalize">{key === 'openai' ? 'OpenAI' : key === 'anthropic' ? 'Anthropic (Claude)' : key === 'ollama' ? 'Ollama (Local)' : key === 'groq' ? 'Groq (Fast)' : 'Azure OpenAI'}</span>
+										{#if provider.isDefault}
+											<span class="px-2 py-0.5 text-xs bg-blue-500 text-white rounded">DEFAULT</span>
+										{/if}
+									</div>
+									<button
+										type="button"
+										class="px-2 py-1 text-xs bg-gray-200 dark:bg-gray-700 rounded hover:bg-gray-300"
+										on:click={() => setDefaultProvider(key)}
+									>
+										Set as Default
+									</button>
 								</div>
-								<button
-									type="button"
-									class="px-2 py-1 text-xs bg-gray-200 dark:bg-gray-700 rounded hover:bg-gray-300 dark:hover:bg-gray-600"
-									on:click={() => setDefaultProvider('openai')}
-								>
-									Set as Default
-								</button>
+								{#if provider.enabled}
+									<div class="space-y-2">
+										{#if key !== 'ollama'}
+											<div>
+												<label class="block text-xs text-gray-500 mb-1">API Key</label>
+												<input
+													type="password"
+													placeholder={key === 'openai' ? 'sk-...' : key === 'anthropic' ? 'sk-ant-...' : key === 'groq' ? 'gsk_...' : ''}
+													class="w-full px-3 py-2 rounded-lg border dark:border-gray-600 dark:bg-gray-800 text-sm"
+													bind:value={providers[key].apiKey}
+												/>
+											</div>
+										{/if}
+										{#if key === 'ollama'}
+											<div>
+												<label class="block text-xs text-gray-500 mb-1">Base URL</label>
+												<input
+													type="text"
+													class="w-full px-3 py-2 rounded-lg border dark:border-gray-600 dark:bg-gray-800 text-sm"
+													bind:value={providers[key].baseUrl}
+													on:change={autoSave}
+												/>
+											</div>
+										{/if}
+										{#if key === 'azure'}
+											<div>
+												<label class="block text-xs text-gray-500 mb-1">Endpoint</label>
+												<input
+													type="text"
+													placeholder="https://your-resource.openai.azure.com"
+													class="w-full px-3 py-2 rounded-lg border dark:border-gray-600 dark:bg-gray-800 text-sm"
+													bind:value={providers[key].endpoint}
+													on:change={autoSave}
+												/>
+											</div>
+											<div>
+												<label class="block text-xs text-gray-500 mb-1">Deployment Name</label>
+												<input
+													type="text"
+													class="w-full px-3 py-2 rounded-lg border dark:border-gray-600 dark:bg-gray-800 text-sm"
+													bind:value={providers[key].deploymentName}
+													on:change={autoSave}
+												/>
+											</div>
+										{/if}
+										<div class="text-xs text-gray-500">
+											Models: {provider.models.slice(0, 5).join(', ')}{provider.models.length > 5 ? ` (+${provider.models.length - 5} more)` : ''}
+										</div>
+									</div>
+								{/if}
 							</div>
-							{#if providers.openai.enabled}
-								<div class="space-y-2">
-									<div>
-										<label class="block text-xs text-gray-500 mb-1">API Key</label>
-										<input
-											type="password"
-											placeholder="sk-..."
-											class="w-full px-3 py-2 rounded-lg border dark:border-gray-600 dark:bg-gray-800 text-sm"
-											bind:value={providers.openai.apiKey}
-										/>
-									</div>
-									<div class="text-xs text-gray-500">
-										Models: {providers.openai.models.join(', ')}
-									</div>
-								</div>
-							{/if}
-						</div>
-
-						<!-- Anthropic -->
-						<div class="p-4 border rounded-lg dark:border-gray-700 {providers.anthropic.isDefault ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : ''}">
-							<div class="flex items-center justify-between mb-3">
-								<div class="flex items-center gap-2">
-									<input type="checkbox" bind:checked={providers.anthropic.enabled} class="w-4 h-4" />
-									<span class="font-medium">Anthropic (Claude)</span>
-									{#if providers.anthropic.isDefault}
-										<span class="px-2 py-0.5 text-xs bg-blue-500 text-white rounded">DEFAULT</span>
-									{/if}
-								</div>
-								<button
-									type="button"
-									class="px-2 py-1 text-xs bg-gray-200 dark:bg-gray-700 rounded hover:bg-gray-300 dark:hover:bg-gray-600"
-									on:click={() => setDefaultProvider('anthropic')}
-								>
-									Set as Default
-								</button>
-							</div>
-							{#if providers.anthropic.enabled}
-								<div class="space-y-2">
-									<div>
-										<label class="block text-xs text-gray-500 mb-1">API Key</label>
-										<input
-											type="password"
-											placeholder="sk-ant-..."
-											class="w-full px-3 py-2 rounded-lg border dark:border-gray-600 dark:bg-gray-800 text-sm"
-											bind:value={providers.anthropic.apiKey}
-										/>
-									</div>
-									<div class="text-xs text-gray-500">
-										Models: {providers.anthropic.models.join(', ')}
-									</div>
-								</div>
-							{/if}
-						</div>
-
-						<!-- Ollama -->
-						<div class="p-4 border rounded-lg dark:border-gray-700 {providers.ollama.isDefault ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : ''}">
-							<div class="flex items-center justify-between mb-3">
-								<div class="flex items-center gap-2">
-									<input type="checkbox" bind:checked={providers.ollama.enabled} class="w-4 h-4" />
-									<span class="font-medium">Ollama (Local)</span>
-									{#if providers.ollama.isDefault}
-										<span class="px-2 py-0.5 text-xs bg-blue-500 text-white rounded">DEFAULT</span>
-									{/if}
-								</div>
-								<button
-									type="button"
-									class="px-2 py-1 text-xs bg-gray-200 dark:bg-gray-700 rounded hover:bg-gray-300 dark:hover:bg-gray-600"
-									on:click={() => setDefaultProvider('ollama')}
-								>
-									Set as Default
-								</button>
-							</div>
-							{#if providers.ollama.enabled}
-								<div class="space-y-2">
-									<div>
-										<label class="block text-xs text-gray-500 mb-1">Base URL</label>
-										<input
-											type="text"
-											placeholder="http://ollama:11434"
-											class="w-full px-3 py-2 rounded-lg border dark:border-gray-600 dark:bg-gray-800 text-sm"
-											bind:value={providers.ollama.baseUrl}
-										/>
-									</div>
-									<div class="text-xs text-gray-500">
-										Models: {providers.ollama.models.join(', ')}
-									</div>
-								</div>
-							{/if}
-						</div>
-
-						<!-- Groq -->
-						<div class="p-4 border rounded-lg dark:border-gray-700 {providers.groq.isDefault ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : ''}">
-							<div class="flex items-center justify-between mb-3">
-								<div class="flex items-center gap-2">
-									<input type="checkbox" bind:checked={providers.groq.enabled} class="w-4 h-4" />
-									<span class="font-medium">Groq (Fast Inference)</span>
-									{#if providers.groq.isDefault}
-										<span class="px-2 py-0.5 text-xs bg-blue-500 text-white rounded">DEFAULT</span>
-									{/if}
-								</div>
-								<button
-									type="button"
-									class="px-2 py-1 text-xs bg-gray-200 dark:bg-gray-700 rounded hover:bg-gray-300 dark:hover:bg-gray-600"
-									on:click={() => setDefaultProvider('groq')}
-								>
-									Set as Default
-								</button>
-							</div>
-							{#if providers.groq.enabled}
-								<div class="space-y-2">
-									<div>
-										<label class="block text-xs text-gray-500 mb-1">API Key</label>
-										<input
-											type="password"
-											placeholder="gsk_..."
-											class="w-full px-3 py-2 rounded-lg border dark:border-gray-600 dark:bg-gray-800 text-sm"
-											bind:value={providers.groq.apiKey}
-										/>
-									</div>
-									<div class="text-xs text-gray-500">
-										Models: {providers.groq.models.join(', ')}
-									</div>
-								</div>
-							{/if}
-						</div>
-
-						<!-- Azure OpenAI -->
-						<div class="p-4 border rounded-lg dark:border-gray-700 {providers.azure.isDefault ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : ''}">
-							<div class="flex items-center justify-between mb-3">
-								<div class="flex items-center gap-2">
-									<input type="checkbox" bind:checked={providers.azure.enabled} class="w-4 h-4" />
-									<span class="font-medium">Azure OpenAI</span>
-									{#if providers.azure.isDefault}
-										<span class="px-2 py-0.5 text-xs bg-blue-500 text-white rounded">DEFAULT</span>
-									{/if}
-								</div>
-								<button
-									type="button"
-									class="px-2 py-1 text-xs bg-gray-200 dark:bg-gray-700 rounded hover:bg-gray-300 dark:hover:bg-gray-600"
-									on:click={() => setDefaultProvider('azure')}
-								>
-									Set as Default
-								</button>
-							</div>
-							{#if providers.azure.enabled}
-								<div class="space-y-2">
-									<div>
-										<label class="block text-xs text-gray-500 mb-1">API Key</label>
-										<input
-											type="password"
-											class="w-full px-3 py-2 rounded-lg border dark:border-gray-600 dark:bg-gray-800 text-sm"
-											bind:value={providers.azure.apiKey}
-										/>
-									</div>
-									<div>
-										<label class="block text-xs text-gray-500 mb-1">Endpoint</label>
-										<input
-											type="text"
-											placeholder="https://your-resource.openai.azure.com"
-											class="w-full px-3 py-2 rounded-lg border dark:border-gray-600 dark:bg-gray-800 text-sm"
-											bind:value={providers.azure.endpoint}
-										/>
-									</div>
-									<div>
-										<label class="block text-xs text-gray-500 mb-1">Deployment Name</label>
-										<input
-											type="text"
-											placeholder="gpt-4o-deployment"
-											class="w-full px-3 py-2 rounded-lg border dark:border-gray-600 dark:bg-gray-800 text-sm"
-											bind:value={providers.azure.deploymentName}
-										/>
-									</div>
-								</div>
-							{/if}
-						</div>
+						{/each}
 					</div>
 
 				{:else if activeTab === 'models'}
@@ -515,13 +414,12 @@
 								bind:value={defaultProvider}
 								on:change={() => {
 									const p = providers[defaultProvider];
-									if (p && p.models.length > 0) {
-										defaultModel = p.models[0];
-									}
+									if (p?.models.length > 0) defaultModel = p.models[0];
+									autoSave();
 								}}
 							>
-								{#each Object.entries(providers) as [key, provider]}
-									{#if provider.enabled}
+								{#each Object.entries(providers) as [key, p]}
+									{#if p.enabled}
 										<option value={key}>{key.charAt(0).toUpperCase() + key.slice(1)}</option>
 									{/if}
 								{/each}
@@ -533,6 +431,7 @@
 							<select
 								class="w-full px-3 py-2 rounded-lg border dark:border-gray-600 dark:bg-gray-800 text-sm"
 								bind:value={defaultModel}
+								on:change={autoSave}
 							>
 								{#each providers[defaultProvider]?.models || [] as model}
 									<option value={model}>{model}</option>
@@ -541,34 +440,23 @@
 						</div>
 
 						<div class="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-							<div class="text-sm font-medium text-blue-700 dark:text-blue-300 mb-2">Current Configuration</div>
-							<div class="text-sm">
-								<span class="text-gray-600 dark:text-gray-400">Provider:</span>
-								<span class="font-mono ml-2">{defaultProvider}</span>
-							</div>
-							<div class="text-sm">
-								<span class="text-gray-600 dark:text-gray-400">Model:</span>
-								<span class="font-mono ml-2">{defaultModel}</span>
-							</div>
+							<div class="text-sm font-medium text-blue-700 dark:text-blue-300 mb-2">Current</div>
+							<div class="text-sm font-mono">{defaultProvider} / {defaultModel}</div>
 						</div>
 					</div>
 
 				{:else if activeTab === 'patterns'}
-					<!-- Tab 3: Pattern Configuration -->
+					<!-- Tab 3: Pattern Config -->
 					<div class="space-y-4">
-						<div class="text-sm font-medium mb-3">Pattern-Specific Model Assignment</div>
-						<div class="text-xs text-gray-500 mb-4">
-							Assign specific models to each agentic pattern for optimal performance.
-						</div>
+						<div class="text-sm font-medium mb-3">Pattern-Specific Models</div>
 
 						{#each Object.entries(patternModels) as [pattern, model]}
 							<div class="flex items-center gap-4 p-3 border rounded-lg dark:border-gray-700">
-								<div class="flex-1">
-									<span class="font-mono text-sm">{pattern}</span>
-								</div>
+								<div class="flex-1 font-mono text-sm">{pattern}</div>
 								<select
 									class="px-3 py-2 rounded-lg border dark:border-gray-600 dark:bg-gray-800 text-sm min-w-[200px]"
 									bind:value={patternModels[pattern]}
+									on:change={autoSave}
 								>
 									{#each availableModels as m}
 										<option value={m}>{m}</option>
@@ -579,9 +467,8 @@
 
 						<button
 							type="button"
-							class="px-4 py-2 text-sm text-blue-600 dark:text-blue-400 border border-blue-300 dark:border-blue-700 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20"
+							class="px-4 py-2 text-sm text-blue-600 border border-blue-300 rounded-lg hover:bg-blue-50"
 							on:click={() => {
-								// Reset to defaults
 								patternModels = {
 									'04_reflection': 'gpt-4o',
 									'17_reasoning': 'gpt-4o',
@@ -591,7 +478,8 @@
 									'05_tool_use': 'gpt-4o-mini',
 									'default': 'gpt-4o-mini'
 								};
-								toast.success('Reset to default pattern models');
+								autoSave();
+								toast.success('Reset to defaults');
 							}}
 						>
 							Reset to Defaults
@@ -602,26 +490,22 @@
 					<!-- Tab 4: Priority Rules -->
 					<div class="space-y-4">
 						<div class="text-sm font-medium mb-3">Priority-Based Model Selection</div>
-						<div class="text-xs text-gray-500 mb-4">
-							Configure model selection based on task priority level.
-						</div>
 
 						{#each Object.entries(priorityRules) as [priority, config]}
 							<div class="p-4 border rounded-lg dark:border-gray-700">
-								<div class="flex items-center gap-2 mb-3">
-									<span class="w-20 text-sm font-medium capitalize
-										{priority === 'critical' ? 'text-red-600' :
-										 priority === 'high' ? 'text-orange-600' :
-										 priority === 'medium' ? 'text-yellow-600' : 'text-green-600'}">
-										{priority}
-									</span>
-								</div>
-								<div class="grid grid-cols-2 gap-4">
+								<span class="w-20 text-sm font-medium capitalize
+									{priority === 'critical' ? 'text-red-600' :
+									 priority === 'high' ? 'text-orange-600' :
+									 priority === 'medium' ? 'text-yellow-600' : 'text-green-600'}">
+									{priority}
+								</span>
+								<div class="grid grid-cols-2 gap-4 mt-2">
 									<div>
 										<label class="block text-xs text-gray-500 mb-1">Model</label>
 										<select
 											class="w-full px-3 py-2 rounded-lg border dark:border-gray-600 dark:bg-gray-800 text-sm"
 											bind:value={priorityRules[priority].model}
+											on:change={autoSave}
 										>
 											{#each availableModels as m}
 												<option value={m}>{m}</option>
@@ -629,13 +513,14 @@
 										</select>
 									</div>
 									<div>
-										<label class="block text-xs text-gray-500 mb-1">Timeout (seconds)</label>
+										<label class="block text-xs text-gray-500 mb-1">Timeout (s)</label>
 										<input
 											type="number"
 											min="10"
 											max="300"
 											class="w-full px-3 py-2 rounded-lg border dark:border-gray-600 dark:bg-gray-800 text-sm"
 											bind:value={priorityRules[priority].timeout}
+											on:change={autoSave}
 										/>
 									</div>
 								</div>
@@ -647,6 +532,9 @@
 					<!-- Tab 5: Testing -->
 					<div class="space-y-4">
 						<div class="text-sm font-medium mb-3">Test LLM Configuration</div>
+						<div class="text-xs text-gray-500 mb-2">
+							This will call the LangGraph API to verify your configuration works.
+						</div>
 
 						<div class="p-4 border rounded-lg dark:border-gray-700">
 							<label class="block text-xs text-gray-500 mb-2">Test Query</label>
@@ -665,8 +553,7 @@
 						>
 							{#if isTesting}
 								<span class="flex items-center gap-2">
-									<span class="animate-spin">&#x21bb;</span>
-									Testing...
+									<span class="animate-spin">&#x21bb;</span> Testing...
 								</span>
 							{:else}
 								Run Test
@@ -675,7 +562,7 @@
 
 						{#if testResult}
 							<div class="p-4 border rounded-lg dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
-								<div class="text-xs text-gray-500 mb-2">Test Result</div>
+								<div class="text-xs text-gray-500 mb-2">Result</div>
 								<pre class="whitespace-pre-wrap text-sm overflow-auto max-h-[300px]">{testResult}</pre>
 							</div>
 						{/if}
@@ -685,7 +572,7 @@
 		</div>
 	</div>
 
-	<!-- Footer with Save button -->
+	<!-- Footer -->
 	<div class="flex justify-end pt-3 border-t dark:border-gray-800">
 		<button
 			type="submit"

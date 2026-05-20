@@ -101,7 +101,11 @@ from open_webui.routers import (
     vanna,
     mcp,
     langgraph,
+    aiaccess,
+    aidocs,
     ui_components,
+    embed,
+    univer,
 )
 
 from open_webui.routers.retrieval import (
@@ -1303,6 +1307,8 @@ app.include_router(configs.router, prefix="/api/v1/configs", tags=["configs"])
 app.include_router(auths.router, prefix="/api/v1/auths", tags=["auths"])
 app.include_router(users.router, prefix="/api/v1/users", tags=["users"])
 app.include_router(admin.router, prefix="/api/v1/admin", tags=["admin"])
+app.include_router(aiaccess.router, prefix="/api/v1/aiaccess", tags=["aiaccess"])
+app.include_router(aidocs.router, prefix="/api/v1/aidocs", tags=["aidocs"])
 
 
 app.include_router(channels.router, prefix="/api/v1/channels", tags=["channels"])
@@ -1321,6 +1327,8 @@ app.include_router(prompts.router, prefix="/api/v1/prompts", tags=["prompts"])
 app.include_router(artifacts.router, prefix="/api/v1/artifacts", tags=["artifacts"])
 app.include_router(tools.router, prefix="/api/v1/tools", tags=["tools"])
 app.include_router(ui_components.router, prefix="/api/v1/ui-components", tags=["ui-components"])
+app.include_router(embed.router, prefix="/api/v1/embed", tags=["embed"])
+app.include_router(univer.router, prefix="/api/v1/univer", tags=["univer"])
 
 app.include_router(memories.router, prefix="/api/v1/memories", tags=["memories"])
 app.include_router(folders.router, prefix="/api/v1/folders", tags=["folders"])

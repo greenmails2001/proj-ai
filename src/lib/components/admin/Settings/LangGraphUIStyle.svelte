@@ -120,9 +120,9 @@
 		glow: {
 			name: 'Glow Pulse',
 			css: `@keyframes stepGlow {
-  0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.4); }
-  70% { box-shadow: 0 0 0 10px rgba(99, 102, 241, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+  0% { box-shadow: 0 0 0 0 var(--langgraph-glow-color, var(--hbc-info-bg, rgba(99, 102, 241, 0.4))); }
+  70% { box-shadow: 0 0 0 10px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
 }
 .step-animate { animation: stepGlow 1.5s ease-out infinite; }`
 		},
@@ -144,45 +144,47 @@
 		}
 	};
 
-	// Pattern-specific styling
+	// Pattern-specific styling - uses CSS variables for theme-awareness
+	// Each pattern has color (text/border), icon (emoji), bgColor (transparent background)
+	// These use var(--langgraph-pattern-*) for theme customization with HBC Design System fallbacks
 	let patternStyles: Record<string, {
 		color: string;
 		icon: string;
 		bgColor: string;
 	}> = {
-		// Core patterns (P01-P21)
-		'P01_prompt_chaining': { color: '#6366f1', icon: '🔗', bgColor: 'rgba(99, 102, 241, 0.1)' },
-		'P02_routing': { color: '#8b5cf6', icon: '🔀', bgColor: 'rgba(139, 92, 246, 0.1)' },
-		'P03_human_in_loop': { color: '#ec4899', icon: '👤', bgColor: 'rgba(236, 72, 153, 0.1)' },
-		'P04_reflection': { color: '#f59e0b', icon: '🪞', bgColor: 'rgba(245, 158, 11, 0.1)' },
-		'P05_tool_use': { color: '#10b981', icon: '🛠️', bgColor: 'rgba(16, 185, 129, 0.1)' },
-		'P06_planning': { color: '#3b82f6', icon: '📋', bgColor: 'rgba(59, 130, 246, 0.1)' },
-		'P08_learning': { color: '#06b6d4', icon: '📚', bgColor: 'rgba(6, 182, 212, 0.1)' },
-		'P10_multi_agent': { color: '#8b5cf6', icon: '👥', bgColor: 'rgba(139, 92, 246, 0.1)' },
-		'P12_exception_handling': { color: '#ef4444', icon: '⚠️', bgColor: 'rgba(239, 68, 68, 0.1)' },
-		'P13_hitl': { color: '#ec4899', icon: '✋', bgColor: 'rgba(236, 72, 153, 0.1)' },
-		'P15_goal_setting': { color: '#f43f5e', icon: '🎯', bgColor: 'rgba(244, 63, 94, 0.1)' },
-		'P16_inter_agent_comm': { color: '#14b8a6', icon: '💬', bgColor: 'rgba(20, 184, 166, 0.1)' },
-		'P17_reasoning': { color: '#f97316', icon: '🧠', bgColor: 'rgba(249, 115, 22, 0.1)' },
-		'P18_guardrails': { color: '#ef4444', icon: '🛡️', bgColor: 'rgba(239, 68, 68, 0.15)' },
-		'P19_evaluation': { color: '#22c55e', icon: '✅', bgColor: 'rgba(34, 197, 94, 0.1)' },
-		'P20_prioritization': { color: '#f43f5e', icon: '📊', bgColor: 'rgba(244, 63, 94, 0.1)' },
-		'P21_exploration': { color: '#a855f7', icon: '🔍', bgColor: 'rgba(168, 85, 247, 0.1)' },
+		// Core patterns (P01-P21) - theme-aware via CSS variables
+		'P01_prompt_chaining': { color: 'var(--langgraph-pattern-chaining, var(--hbc-info-icon, #6366f1))', icon: '🔗', bgColor: 'var(--langgraph-pattern-chaining-bg, var(--hbc-info-bg, rgba(99, 102, 241, 0.1)))' },
+		'P02_routing': { color: 'var(--langgraph-pattern-routing, var(--hbc-info-icon, #8b5cf6))', icon: '🔀', bgColor: 'var(--langgraph-pattern-routing-bg, var(--hbc-info-bg, rgba(139, 92, 246, 0.1)))' },
+		'P03_human_in_loop': { color: 'var(--langgraph-pattern-human, var(--hbc-warning-icon, #ec4899))', icon: '👤', bgColor: 'var(--langgraph-pattern-human-bg, var(--hbc-warning-bg, rgba(236, 72, 153, 0.1)))' },
+		'P04_reflection': { color: 'var(--langgraph-pattern-reflection, var(--hbc-warning-icon, #f59e0b))', icon: '🪞', bgColor: 'var(--langgraph-pattern-reflection-bg, var(--hbc-warning-bg, rgba(245, 158, 11, 0.1)))' },
+		'P05_tool_use': { color: 'var(--langgraph-pattern-tool, var(--hbc-success-icon, #10b981))', icon: '🛠️', bgColor: 'var(--langgraph-pattern-tool-bg, var(--hbc-success-bg, rgba(16, 185, 129, 0.1)))' },
+		'P06_planning': { color: 'var(--langgraph-pattern-planning, var(--hbc-info-icon, #3b82f6))', icon: '📋', bgColor: 'var(--langgraph-pattern-planning-bg, var(--hbc-info-bg, rgba(59, 130, 246, 0.1)))' },
+		'P08_learning': { color: 'var(--langgraph-pattern-learning, var(--hbc-info-icon, #06b6d4))', icon: '📚', bgColor: 'var(--langgraph-pattern-learning-bg, var(--hbc-info-bg, rgba(6, 182, 212, 0.1)))' },
+		'P10_multi_agent': { color: 'var(--langgraph-pattern-multiagent, var(--hbc-info-icon, #8b5cf6))', icon: '👥', bgColor: 'var(--langgraph-pattern-multiagent-bg, var(--hbc-info-bg, rgba(139, 92, 246, 0.1)))' },
+		'P12_exception_handling': { color: 'var(--langgraph-pattern-exception, var(--hbc-error-icon, #ef4444))', icon: '⚠️', bgColor: 'var(--langgraph-pattern-exception-bg, var(--hbc-error-bg, rgba(239, 68, 68, 0.1)))' },
+		'P13_hitl': { color: 'var(--langgraph-pattern-hitl, var(--hbc-warning-icon, #ec4899))', icon: '✋', bgColor: 'var(--langgraph-pattern-hitl-bg, var(--hbc-warning-bg, rgba(236, 72, 153, 0.1)))' },
+		'P15_goal_setting': { color: 'var(--langgraph-pattern-goal, var(--hbc-error-icon, #f43f5e))', icon: '🎯', bgColor: 'var(--langgraph-pattern-goal-bg, var(--hbc-error-bg, rgba(244, 63, 94, 0.1)))' },
+		'P16_inter_agent_comm': { color: 'var(--langgraph-pattern-comm, var(--hbc-success-icon, #14b8a6))', icon: '💬', bgColor: 'var(--langgraph-pattern-comm-bg, var(--hbc-success-bg, rgba(20, 184, 166, 0.1)))' },
+		'P17_reasoning': { color: 'var(--langgraph-pattern-reasoning, var(--hbc-warning-icon, #f97316))', icon: '🧠', bgColor: 'var(--langgraph-pattern-reasoning-bg, var(--hbc-warning-bg, rgba(249, 115, 22, 0.1)))' },
+		'P18_guardrails': { color: 'var(--langgraph-pattern-guardrails, var(--hbc-error-icon, #ef4444))', icon: '🛡️', bgColor: 'var(--langgraph-pattern-guardrails-bg, var(--hbc-error-bg, rgba(239, 68, 68, 0.15)))' },
+		'P19_evaluation': { color: 'var(--langgraph-pattern-evaluation, var(--hbc-success-icon, #22c55e))', icon: '✅', bgColor: 'var(--langgraph-pattern-evaluation-bg, var(--hbc-success-bg, rgba(34, 197, 94, 0.1)))' },
+		'P20_prioritization': { color: 'var(--langgraph-pattern-priority, var(--hbc-error-icon, #f43f5e))', icon: '📊', bgColor: 'var(--langgraph-pattern-priority-bg, var(--hbc-error-bg, rgba(244, 63, 94, 0.1)))' },
+		'P21_exploration': { color: 'var(--langgraph-pattern-exploration, var(--hbc-info-icon, #a855f7))', icon: '🔍', bgColor: 'var(--langgraph-pattern-exploration-bg, var(--hbc-info-bg, rgba(168, 85, 247, 0.1)))' },
 		// Special workflow steps
-		'entry': { color: '#6366f1', icon: '🚀', bgColor: 'rgba(99, 102, 241, 0.1)' },
-		'general_flow': { color: '#6366f1', icon: '⚡', bgColor: 'rgba(99, 102, 241, 0.1)' },
-		'general': { color: '#6366f1', icon: '⚡', bgColor: 'rgba(99, 102, 241, 0.1)' }
+		'entry': { color: 'var(--langgraph-pattern-entry, var(--hbc-info-icon, #6366f1))', icon: '🚀', bgColor: 'var(--langgraph-pattern-entry-bg, var(--hbc-info-bg, rgba(99, 102, 241, 0.1)))' },
+		'general_flow': { color: 'var(--langgraph-pattern-general, var(--hbc-info-icon, #6366f1))', icon: '⚡', bgColor: 'var(--langgraph-pattern-general-bg, var(--hbc-info-bg, rgba(99, 102, 241, 0.1)))' },
+		'general': { color: 'var(--langgraph-pattern-general, var(--hbc-info-icon, #6366f1))', icon: '⚡', bgColor: 'var(--langgraph-pattern-general-bg, var(--hbc-info-bg, rgba(99, 102, 241, 0.1)))' }
 	};
 
-	// Custom CSS
-	let customCSS = `/* Custom Step Styling */
+	// Custom CSS - uses CSS variables for theme-awareness
+	let customCSS = `/* Custom Step Styling - Theme-aware via CSS variables */
 .langgraph-step {
   --step-duration: ${animationDuration}ms;
   margin: 8px 0;
   padding: 12px 16px;
   border-radius: 8px;
-  border-left: 3px solid var(--step-color, #6366f1);
-  background: var(--step-bg, rgba(99, 102, 241, 0.05));
+  border-left: 3px solid var(--step-color, var(--hbc-info-icon, #6366f1));
+  background: var(--step-bg, var(--hbc-info-bg, rgba(99, 102, 241, 0.05)));
 }
 
 .langgraph-step-header {
@@ -190,7 +192,7 @@
   align-items: center;
   gap: 8px;
   font-weight: 500;
-  color: var(--step-color, #6366f1);
+  color: var(--step-color, var(--hbc-info-icon, #6366f1));
 }
 
 .langgraph-step-icon {
@@ -211,23 +213,23 @@
 .langgraph-step-content {
   margin-top: 8px;
   font-size: 0.875rem;
-  color: var(--text-secondary);
+  color: var(--color-text-secondary, var(--text-secondary));
 }
 
-/* Step status colors */
+/* Step status colors - use HBC Design System variables */
 .langgraph-step.completed {
-  --step-color: #22c55e;
-  --step-bg: rgba(34, 197, 94, 0.05);
+  --step-color: var(--hbc-success-icon, #22c55e);
+  --step-bg: var(--hbc-success-bg, rgba(34, 197, 94, 0.05));
 }
 
 .langgraph-step.running {
-  --step-color: #3b82f6;
-  --step-bg: rgba(59, 130, 246, 0.05);
+  --step-color: var(--hbc-info-icon, #3b82f6);
+  --step-bg: var(--hbc-info-bg, rgba(59, 130, 246, 0.05));
 }
 
 .langgraph-step.error {
-  --step-color: #ef4444;
-  --step-bg: rgba(239, 68, 68, 0.05);
+  --step-color: var(--hbc-error-icon, #ef4444);
+  --step-bg: var(--hbc-error-bg, rgba(239, 68, 68, 0.05));
 }`;
 
 	// System prompt for step formatting
@@ -334,7 +336,11 @@ Keep step outputs concise but informative.`;
 	}
 
 	function getPatternStyle(pattern: string) {
-		return patternStyles[pattern] || { color: '#6366f1', icon: '📌', bgColor: 'rgba(99, 102, 241, 0.1)' };
+		return patternStyles[pattern] || {
+			color: 'var(--langgraph-pattern-default, var(--hbc-info-icon, #6366f1))',
+			icon: '📌',
+			bgColor: 'var(--langgraph-pattern-default-bg, var(--hbc-info-bg, rgba(99, 102, 241, 0.1)))'
+		};
 	}
 
 	function getStatusClass(status: string) {

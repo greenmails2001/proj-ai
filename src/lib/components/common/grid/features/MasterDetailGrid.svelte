@@ -143,6 +143,7 @@
 
 	function buildMasterGridOptions(): GridOptions {
 		return {
+			theme: 'legacy',  // Use legacy CSS themes
 			columnDefs: buildMasterColumnDefs(),
 			rowData: masterData,
 			rowHeight,
@@ -292,6 +293,7 @@
 
 	function createDetailGrid(container: HTMLElement, data: any[]): GridApi {
 		const gridOptions: GridOptions = {
+			theme: 'legacy',  // Use legacy CSS themes
 			columnDefs: detailColumnDefs,
 			rowData: data,
 			rowHeight: 32,

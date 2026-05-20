@@ -463,6 +463,10 @@ WEBUI_AUTH_COOKIE_SECURE = (
     == "true"
 )
 
+# SSO shared cookie domain (e.g., ".hbcg.vn" for cross-subdomain SSO)
+# When set, cookie is accessible by all subdomains (ai.hbcg.vn, aicenter.hbcg.vn, etc.)
+SSO_COOKIE_DOMAIN = os.environ.get("SSO_COOKIE_DOMAIN", "")
+
 if WEBUI_AUTH and WEBUI_SECRET_KEY == "":
     raise ValueError(ERROR_MESSAGES.ENV_VAR_NOT_FOUND)
 

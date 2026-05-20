@@ -41,6 +41,7 @@
 		pinnedChats,
 		showEmbeds
 	} from '$lib/stores';
+	import { contextMetadata } from '$lib/stores/hbcai-commands';
 	import {
 		convertMessagesToHistory,
 		copyToClipboard,
@@ -70,7 +71,8 @@
 		chatAction,
 		generateMoACompletion,
 		stopTask,
-		getTaskIdsByChatId
+		getTaskIdsByChatId,
+		generateTitle
 	} from '$lib/apis';
 	import { getTools } from '$lib/apis/tools';
 	import { uploadFile } from '$lib/apis/files';
@@ -91,6 +93,7 @@
 	import Navbar from '$lib/components/chat/Navbar.svelte';
 	import ChatControls from './ChatControls.svelte';
 	import UnifiedFrameB from './UnifiedFrameB.svelte';
+	import AIControlPanel from './AIControlPanel.svelte';
 	import { panelOpen, selectedArtifact, claudeArtifactsActions } from '$lib/stores/claudeArtifacts';
 	import { workflowTracker } from '$lib/stores/workflowTracker';
 	import EventConfirmDialog from '../common/ConfirmDialog.svelte';
@@ -111,6 +114,12 @@
 	let controlPane;
 	let controlPaneComponent;
 	let frameBPane; // Frame B pane reference for resize control
+	let frameDPane; // Frame D pane reference (AIControlPanel)
+
+	// ExcelAI mode state
+	let showExcelAI = false; // Toggle via /excelai command
+	let showAIControlPanel = false; // Frame D visibility
+	let aiControlCollapsed = false; // Frame D collapsed state
 
 	let messageInput;
 
@@ -375,6 +384,26 @@
 					} else {
 						message.statusHistory = [data];
 					}
+				} else if (type === 'progress') {
+					// Handle LangGraph progress events (tool calls, thinking time, etc.)
+					// Import addProgressEvent from progressEvents store
+					const { addProgressEvent } = await import('$lib/stores/progressEvents');
+					// Flatten nested data: backend sends {type, timestamp, data: {tool_name, ...}, duration_ms}
+					// progressEventsStore expects event.data.tool_name (flat), not event.data.data.tool_name
+					const flatData = {
+						...(data.data || {}),          // Spread nested fields (tool_name, input_preview, etc.)
+						type: data.type,               // Keep top-level type
+						timestamp: data.timestamp,     // Keep top-level timestamp
+						duration_ms: data.duration_ms, // Keep top-level duration_ms
+						thread_id: data.thread_id,     // Keep top-level thread_id
+					};
+					console.log('[PROGRESS] Received:', data.type, flatData);
+					addProgressEvent(event.message_id, {
+						id: crypto.randomUUID(),
+						type: data.type,
+						timestamp: data.timestamp || Date.now() / 1000,
+						data: flatData
+					});
 				} else if (type === 'chat:completion') {
 					chatCompletionEventHandler(data, message, event.chat_id);
 				} else if (type === 'chat:tasks:cancel') {
@@ -566,13 +595,15 @@
 		savedModelIds();
 	}
 
-	// Frame B pane auto-expand/collapse when panelOpen or workflowTracker changes
+	// Frame B pane auto-expand/collapse when panelOpen, workflowTracker, or showExcelAI changes
 	// Uses same pattern as ChatControls for controlPane
+	// Frame A:B ratio = 2:8 (Frame A min 20%, Frame B max 80%)
+	// Auto-open: ExcelAI 60%, Artifacts 40% - user can drag to resize (up to 80%)
 	$: if (frameBPane && !$mobile) {
-		if ($panelOpen || $workflowTracker.visible) {
-			// Expand Frame B pane to 35% if it's collapsed
+		if ($panelOpen || $workflowTracker.visible || showExcelAI) {
+			// Expand Frame B pane - reasonable default, user can drag to max 80%
 			if (!frameBPane.isExpanded || !frameBPane.isExpanded()) {
-				frameBPane.resize?.(35);
+				frameBPane.resize?.(showExcelAI ? 60 : 40);
 			}
 		} else {
 			// Collapse Frame B pane
@@ -634,20 +665,18 @@
 			} catch (e) {}
 		}
 
+		// DISABLED: Default WebUI ChatControls - now using UnifiedFrameB only
+		// Redirect showControls to UnifiedFrameB via claudeArtifactsActions
 		showControlsSubscribe = showControls.subscribe(async (value) => {
-			if (controlPane && !$mobile) {
-				try {
-					if (value) {
-						controlPaneComponent.openPane();
-					} else {
-						controlPane.collapse();
-					}
-				} catch (e) {
-					// ignore
+			if (value) {
+				// Open UnifiedFrameB instead of ChatControls
+				claudeArtifactsActions.setPanelOpen(true);
+				await tick();
+				if (frameBPane && !$mobile) {
+					frameBPane.resize?.(50);
 				}
-			}
-
-			if (!value) {
+			} else {
+				// Close all overlays when controls are hidden
 				showCallOverlay.set(false);
 				showOverview.set(false);
 				showArtifacts.set(false);
@@ -1488,6 +1517,10 @@
 		if (done) {
 			message.done = true;
 
+			// Complete all active progress indicators
+			const { completeAllActiveTools } = await import('$lib/stores/progressEvents');
+			completeAllActiveTools(message.id);
+
 			if ($settings.responseAutoCopy) {
 				copyToClipboard(message.content);
 			}
@@ -1548,6 +1581,31 @@
 
 	const submitPrompt = async (userPrompt, { _raw = false } = {}) => {
 		console.log('submitPrompt', userPrompt, $chatId);
+
+		// === Local Commands (handle BEFORE model check) ===
+		// These commands don't need a model to be selected
+		const trimmedPrompt = userPrompt.trim().toLowerCase();
+
+		// /excelai command toggles the spreadsheet panel (Claude-style auto-open)
+		if (trimmedPrompt === '/excelai') {
+			showExcelAI = !showExcelAI;
+			showAIControlPanel = showExcelAI; // Also show control panel
+			if (showExcelAI) {
+				toast.success('📊 ExcelAI mode enabled - Spreadsheet panel opened');
+				// Auto-expand Frame B to 60% (user can drag up to 80%)
+				await tick();
+				if (frameBPane) {
+					frameBPane.resize?.(60);
+				}
+			} else {
+				toast.info('ExcelAI mode disabled');
+				// Collapse Frame B
+				if (frameBPane) {
+					frameBPane.collapse?.();
+				}
+			}
+			return; // Don't submit as regular prompt
+		}
 
 		const _selectedModels = selectedModels.map((modelId) =>
 			$models.map((m) => m.id).includes(modelId) ? modelId : ''
@@ -2038,6 +2096,9 @@
 				chat_id: $chatId,
 				id: responseMessageId,
 
+				// HbcAI Context: Data source hint for routing (Oracle ERP / OpenProject / Auto)
+				metadata: $contextMetadata,
+
 				background_tasks: {
 					...(!$temporaryChatEnabled &&
 					(messages.length == 1 ||
@@ -2427,11 +2488,26 @@
 				generationController = controller;
 				const textStream = await createOpenAITextStream(res.body, $settings.splitLargeChunks);
 				for await (const update of textStream) {
-					const { value, done, sources, error, usage } = update;
+					const { value, done, sources, error, usage, progress } = update;
 					if (error || done) {
 						generating = false;
 						generationController = null;
+						// Complete all active progress indicators on done
+						const { completeAllActiveTools } = await import('$lib/stores/progressEvents');
+						completeAllActiveTools(messageId);
 						break;
+					}
+
+					// Handle progress events from LangGraph SSE
+					if (progress) {
+						const { addProgressEvent } = await import('$lib/stores/progressEvents');
+						addProgressEvent(messageId, {
+							id: crypto.randomUUID(),
+							type: progress.type,
+							timestamp: progress.timestamp || Date.now() / 1000,
+							data: progress.data || progress
+						});
+						continue;
 					}
 
 					if (mergedResponse.content == '' && value == '\n') {
@@ -2667,9 +2743,13 @@
 
 			<PaneGroup direction="horizontal" class="w-full h-full">
 				<Pane
-					defaultSize={65}
-					minSize={40}
-					class="h-full flex relative max-w-full flex-col">
+					defaultSize={50}
+					minSize={20}
+					class="h-full relative max-w-full">
+					<!-- Vertical PaneGroup for Chat area + Frame D (resizable) -->
+					<!-- Frame A:D ratio = 5:5 max, so chat minSize=50 -->
+					<PaneGroup direction="vertical" class="h-full">
+						<Pane defaultSize={showExcelAI && showAIControlPanel ? 50 : 100} minSize={50} class="flex flex-col overflow-hidden">
 					<Navbar
 						bind:this={navbarElement}
 						chat={{
@@ -2864,34 +2944,49 @@
 							</div>
 						{/if}
 					</div>
+						</Pane>
+
+						<!-- Frame D: AI Control Panel (resizable, below chat) -->
+						{#if showExcelAI && showAIControlPanel}
+							<PaneResizer
+								class="relative flex items-center justify-center group border-t border-gray-200 dark:border-gray-700 hover:border-blue-400 dark:hover:border-blue-500 transition z-20"
+								id="framed-resizer"
+							>
+								<!-- Invisible wider hit area for easier dragging -->
+								<div class="absolute -top-1.5 -bottom-1.5 -left-0 -right-0 z-20 cursor-row-resize bg-transparent" />
+								<!-- Visible drag handle indicator -->
+								<div class="h-0.5 w-12 bg-gray-300 dark:bg-gray-600 rounded-full group-hover:bg-blue-400 dark:group-hover:bg-blue-500 transition-colors" />
+							</PaneResizer>
+							<Pane
+								bind:pane={frameDPane}
+								defaultSize={30}
+								minSize={15}
+								maxSize={50}
+								class="flex flex-col overflow-hidden bg-white dark:bg-gray-850"
+							>
+								<AIControlPanel
+									visible={true}
+									collapsed={aiControlCollapsed}
+									on:toggle={(e) => aiControlCollapsed = e.detail.collapsed}
+									on:command={(e) => {
+										// Handle commands from AI Control Panel
+										const { type, action } = e.detail;
+										console.log('AI Control command:', type, action);
+										// Could dispatch to MessageInput or process directly
+									}}
+								/>
+							</Pane>
+						{/if}
+					</PaneGroup>
 				</Pane>
 
-				<ChatControls
-					bind:this={controlPaneComponent}
-					bind:history
-					bind:chatFiles
-					bind:params
-					bind:files
-					bind:pane={controlPane}
-					chatId={$chatId}
-					modelId={selectedModelIds?.at(0) ?? null}
-					models={selectedModelIds.reduce((a, e, i, arr) => {
-						const model = $models.find((m) => m.id === e);
-						if (model) {
-							return [...a, model];
-						}
-						return a;
-					}, [])}
-					{submitPrompt}
-					{stopResponse}
-					{showMessage}
-					{eventTarget}
-				/>
+				<!-- DISABLED: Default WebUI ChatControls - replaced by UnifiedFrameB -->
+				<!-- All right-panel functionality now handled by UnifiedFrameB (Claude-style) -->
 
-				<!-- Frame B: Claude-style artifact panel -->
+				<!-- Frame B: Claude-style artifact panel + Univer spreadsheet (UNIFIED) -->
 				<!-- Desktop/Tablet: side-by-side with PaneResizer -->
-				<!-- Pattern: PaneResizer conditionally rendered, Pane always rendered with defaultSize=0 -->
-				{#if ($panelOpen || $workflowTracker.visible) && !$mobile}
+				<!-- ALL right-panel content goes through UnifiedFrameB now -->
+				{#if ($panelOpen || $workflowTracker.visible || showExcelAI || $showControls) && !$mobile}
 					<PaneResizer
 						class="relative flex items-center justify-center group border-l border-gray-100 dark:border-gray-800 hover:border-blue-400 dark:hover:border-blue-500 transition z-20"
 						id="frameb-resizer"
@@ -2910,16 +3005,21 @@
 						onCollapse={() => {
 							claudeArtifactsActions.setPanelOpen(false);
 							workflowTracker.close();
+							showControls.set(false);
 						}}
 						class="h-full bg-white dark:bg-gray-850 z-10"
 					>
-						{#if $panelOpen || $workflowTracker.visible}
+						{#if $panelOpen || $workflowTracker.visible || showExcelAI || $showControls}
 							<UnifiedFrameB
 								visible={true}
 								embedded={true}
+								showUniver={showExcelAI}
+								activeTab={showExcelAI ? 'univer' : undefined}
 								on:close={() => {
 									claudeArtifactsActions.setPanelOpen(false);
 									workflowTracker.close();
+									showControls.set(false);
+									showExcelAI = false;
 								}}
 							/>
 						{/if}
@@ -2928,13 +3028,18 @@
 			</PaneGroup>
 
 			<!-- Mobile: Frame B as popup overlay -->
-			{#if ($panelOpen || $workflowTracker.visible) && $mobile}
+			{#if ($panelOpen || $workflowTracker.visible || showExcelAI || $showControls) && $mobile}
 				<UnifiedFrameB
 					visible={true}
 					embedded={false}
+					showUniver={showExcelAI}
+					activeTab={showExcelAI ? 'univer' : undefined}
 					on:close={() => {
 						claudeArtifactsActions.setPanelOpen(false);
 						workflowTracker.close();
+						showControls.set(false);
+						showExcelAI = false;
+						showAIControlPanel = false;
 					}}
 				/>
 			{/if}

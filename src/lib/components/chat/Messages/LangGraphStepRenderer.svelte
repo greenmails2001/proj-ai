@@ -19,12 +19,14 @@
 	import { slide, fade } from 'svelte/transition';
 	import type { LangGraphStep } from '$lib/utils/contentClassifier';
 	import { claudeArtifactsActions } from '$lib/stores/claudeArtifacts';
+	import { getLocalizedStepName, getLocalizedStatus, detectLanguage } from '$lib/utils/stepNameLocalization';
 
 	export let steps: LangGraphStep[] = [];
 	export let isStreaming: boolean = false;
 	export let tokenCount: number = 0;
 	export let todos: TodoItem[] = [];
 	export let chatId: string = ''; // Required for artifact store
+	export let queryText: string = ''; // For language detection
 
 	// Todo item interface
 	interface TodoItem {
@@ -54,6 +56,9 @@
 
 	// Estimated token count
 	let displayTokens: number = 0;
+
+	// Detect language from query text
+	$: locale = detectLanguage(queryText);
 
 	onMount(() => {
 		loadSettings();
@@ -138,33 +143,35 @@
 	}
 
 	function getPatternStyle(pattern: string) {
+		// Pattern colors use CSS variables with fallbacks for theme-awareness
+		// Themes can override these via --langgraph-pattern-* variables
 		const defaults: Record<string, { color: string; icon: string }> = {
-			'P01_prompt_chaining': { color: '#6366f1', icon: '🔗' },
-			'P02_routing': { color: '#8b5cf6', icon: '🔀' },
-			'P03_human_in_loop': { color: '#ec4899', icon: '👤' },
-			'P04_reflection': { color: '#f59e0b', icon: '🪞' },
-			'P05_tool_use': { color: '#10b981', icon: '🛠️' },
-			'P06_planning': { color: '#3b82f6', icon: '📋' },
-			'P08_learning': { color: '#06b6d4', icon: '📚' },
-			'P10_multi_agent': { color: '#8b5cf6', icon: '👥' },
-			'P12_exception_handling': { color: '#ef4444', icon: '⚠️' },
-			'P13_hitl': { color: '#ec4899', icon: '✋' },
-			'P15_goal_setting': { color: '#f43f5e', icon: '🎯' },
-			'P16_inter_agent_comm': { color: '#14b8a6', icon: '💬' },
-			'P17_reasoning': { color: '#f97316', icon: '🧠' },
-			'P18_guardrails': { color: '#ef4444', icon: '🛡️' },
-			'P19_evaluation': { color: '#22c55e', icon: '✅' },
-			'P20_prioritization': { color: '#f43f5e', icon: '📊' },
-			'P21_exploration': { color: '#a855f7', icon: '🔍' },
-			'entry': { color: '#6366f1', icon: '🚀' },
-			'general_flow': { color: '#6366f1', icon: '⚡' },
-			'general': { color: '#6366f1', icon: '⚡' }
+			'P01_prompt_chaining': { color: 'var(--langgraph-pattern-chaining, var(--hbc-info-icon, #6366f1))', icon: '🔗' },
+			'P02_routing': { color: 'var(--langgraph-pattern-routing, var(--hbc-info-icon, #8b5cf6))', icon: '🔀' },
+			'P03_human_in_loop': { color: 'var(--langgraph-pattern-human, var(--hbc-warning-icon, #ec4899))', icon: '👤' },
+			'P04_reflection': { color: 'var(--langgraph-pattern-reflection, var(--hbc-warning-icon, #f59e0b))', icon: '🪞' },
+			'P05_tool_use': { color: 'var(--langgraph-pattern-tool, var(--hbc-success-icon, #10b981))', icon: '🛠️' },
+			'P06_planning': { color: 'var(--langgraph-pattern-planning, var(--hbc-info-icon, #3b82f6))', icon: '📋' },
+			'P08_learning': { color: 'var(--langgraph-pattern-learning, var(--hbc-info-icon, #06b6d4))', icon: '📚' },
+			'P10_multi_agent': { color: 'var(--langgraph-pattern-multiagent, var(--hbc-info-icon, #8b5cf6))', icon: '👥' },
+			'P12_exception_handling': { color: 'var(--langgraph-pattern-exception, var(--hbc-error-icon, #ef4444))', icon: '⚠️' },
+			'P13_hitl': { color: 'var(--langgraph-pattern-hitl, var(--hbc-warning-icon, #ec4899))', icon: '✋' },
+			'P15_goal_setting': { color: 'var(--langgraph-pattern-goal, var(--hbc-error-icon, #f43f5e))', icon: '🎯' },
+			'P16_inter_agent_comm': { color: 'var(--langgraph-pattern-comm, var(--hbc-success-icon, #14b8a6))', icon: '💬' },
+			'P17_reasoning': { color: 'var(--langgraph-pattern-reasoning, var(--hbc-warning-icon, #f97316))', icon: '🧠' },
+			'P18_guardrails': { color: 'var(--langgraph-pattern-guardrails, var(--hbc-error-icon, #ef4444))', icon: '🛡️' },
+			'P19_evaluation': { color: 'var(--langgraph-pattern-evaluation, var(--hbc-success-icon, #22c55e))', icon: '✅' },
+			'P20_prioritization': { color: 'var(--langgraph-pattern-priority, var(--hbc-error-icon, #f43f5e))', icon: '📊' },
+			'P21_exploration': { color: 'var(--langgraph-pattern-exploration, var(--hbc-info-icon, #a855f7))', icon: '🔍' },
+			'entry': { color: 'var(--langgraph-pattern-entry, var(--hbc-info-icon, #6366f1))', icon: '🚀' },
+			'general_flow': { color: 'var(--langgraph-pattern-general, var(--hbc-info-icon, #6366f1))', icon: '⚡' },
+			'general': { color: 'var(--langgraph-pattern-general, var(--hbc-info-icon, #6366f1))', icon: '⚡' }
 		};
 
 		const normalizedPattern = pattern.toLowerCase().replace(/\s+/g, '_');
 		return patternStyles[pattern] || patternStyles[normalizedPattern] ||
 			   defaults[pattern] || defaults[normalizedPattern] ||
-			   { color: '#6366f1', icon: '📌' };
+			   { color: 'var(--langgraph-pattern-default, var(--hbc-info-icon, #6366f1))', icon: '📌' };
 	}
 
 	// Filter and process steps
@@ -271,11 +278,14 @@
 			: block.type === 'html' ? 'text/html'
 			: 'application/vnd.code';
 
+		// Use localized step name for artifact title
+		const localizedName = getLocalizedStepName(stepName, undefined, locale);
+
 		const artifact = {
 			id: `langgraph-${stepId}-${blockIdx}-${Date.now()}`,
 			identifier: `langgraph-${stepId}-${blockIdx}`,
 			type: artifactType as any,
-			title: `${stepName} - ${block.title}`,
+			title: `${localizedName} - ${block.title}`,
 			content: block.code,
 			language: block.language,
 			createdAt: new Date(),
@@ -397,6 +407,7 @@
 				{@const isPending = step.status === 'pending'}
 				{@const isLastCompleted = i > 0 && step.status === 'completed' && (i === processedSteps.length - 1 || processedSteps[i + 1]?.status !== 'completed')}
 				{@const isNotLast = i < processedSteps.length - 1}
+				{@const localizedStepName = getLocalizedStepName(step.name, undefined, locale)}
 
 				<div class="step-block relative z-10 {isPending ? 'opacity-50' : ''}">
 					<!-- Timeline segment line - stretches full height of step block -->
@@ -452,15 +463,15 @@
 						<!-- Pattern Icon -->
 						<span class="text-base flex-shrink-0">{style.icon}</span>
 
-						<!-- Step Name -->
+						<!-- Step Name (Localized) -->
 						<span class="font-medium text-sm" style="color: {style.color};">
-							{step.name}
+							{localizedStepName}
 						</span>
 
 						{#if step.status === 'running' && !step.content}
-							<span class="text-xs text-blue-500 animate-pulse">processing...</span>
+							<span class="text-xs text-blue-500 animate-pulse">{getLocalizedStatus('processing', locale)}...</span>
 						{:else if step.status === 'pending'}
-							<span class="text-xs text-gray-400">waiting...</span>
+							<span class="text-xs text-gray-400">{getLocalizedStatus('waiting', locale)}...</span>
 						{/if}
 
 						<!-- Sub-block count indicator -->
@@ -520,7 +531,7 @@
 												<button
 													type="button"
 													class="text-[10px] px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-200 dark:hover:bg-blue-800/50 font-medium"
-													on:click|stopPropagation={() => openInFrameB(block, step.name, step.id, blockIdx)}
+													on:click|stopPropagation={() => openInFrameB(block, localizedStepName, step.id, blockIdx)}
 												>
 													Open ↗
 												</button>

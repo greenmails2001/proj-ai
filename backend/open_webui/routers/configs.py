@@ -490,3 +490,97 @@ async def get_banners(
     user=Depends(get_verified_user),
 ):
     return request.app.state.config.BANNERS
+
+
+############################
+# HBCG Config (LLM Providers & Pattern Models)
+############################
+
+
+class HbcgProviderConfig(BaseModel):
+    enabled: bool = False
+    isDefault: bool = False
+    apiKey: Optional[str] = None
+    apiKeySet: bool = False
+    baseUrl: Optional[str] = None
+    endpoint: Optional[str] = None
+    deploymentName: Optional[str] = None
+    models: list[str] = []
+
+    model_config = ConfigDict(extra="allow")
+
+
+class HbcgPriorityRule(BaseModel):
+    model: str
+    timeout: int = 30
+
+
+class HbcgConfigForm(BaseModel):
+    providers: Optional[dict[str, HbcgProviderConfig]] = None
+    defaultModel: Optional[str] = "gpt-4o-mini"
+    defaultProvider: Optional[str] = "openai"
+    patternModels: Optional[dict[str, str]] = None
+    priorityRules: Optional[dict[str, HbcgPriorityRule]] = None
+
+    model_config = ConfigDict(extra="allow")
+
+
+# Default HBCG config
+DEFAULT_HBCG_CONFIG = {
+    "providers": {
+        "openai": {"enabled": True, "isDefault": True, "models": ["gpt-4o", "gpt-4o-mini"]},
+        "anthropic": {"enabled": False, "isDefault": False, "models": []},
+        "ollama": {"enabled": False, "isDefault": False, "models": []},
+        "groq": {"enabled": False, "isDefault": False, "models": []},
+        "azure": {"enabled": False, "isDefault": False, "models": []},
+    },
+    "defaultModel": "gpt-4o-mini",
+    "defaultProvider": "openai",
+    "patternModels": {
+        "04_reflection": "gpt-4o",
+        "17_reasoning": "gpt-4o",
+        "06_planning": "gpt-4o-mini",
+        "19_evaluation": "gpt-4o-mini",
+        "20_resource_allocation": "gpt-4o-mini",
+        "05_tool_use": "gpt-4o-mini",
+        "default": "gpt-4o-mini"
+    },
+    "priorityRules": {
+        "critical": {"model": "gpt-4o", "timeout": 60},
+        "high": {"model": "gpt-4o-mini", "timeout": 45},
+        "medium": {"model": "gpt-4o-mini", "timeout": 30},
+        "low": {"model": "gpt-4o-mini", "timeout": 20}
+    }
+}
+
+
+@router.get("/hbcg")
+async def get_hbcg_config(
+    request: Request,
+    user=Depends(get_admin_user),
+):
+    """Get HBCG LLM configuration from database"""
+    config = getattr(request.app.state.config, "HBCG_CONFIG", None)
+    if config is None:
+        return DEFAULT_HBCG_CONFIG
+    return config
+
+
+@router.post("/hbcg")
+async def set_hbcg_config(
+    request: Request,
+    form_data: HbcgConfigForm,
+    user=Depends(get_admin_user),
+):
+    """Save HBCG LLM configuration to database"""
+    data = form_data.model_dump(exclude_none=True)
+
+    # Merge with existing config
+    current = getattr(request.app.state.config, "HBCG_CONFIG", DEFAULT_HBCG_CONFIG.copy())
+    if isinstance(current, dict):
+        current.update(data)
+    else:
+        current = data
+
+    request.app.state.config.HBCG_CONFIG = current
+    return current

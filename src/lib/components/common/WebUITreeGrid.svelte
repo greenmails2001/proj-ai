@@ -128,6 +128,20 @@
 	/** Theme accent color (CSS color value) */
 	export let accentColor: string = '#3b82f6';
 
+	// ==================== Child Count & Statistics Features ====================
+
+	/** Show total row count in status bar */
+	export let showTotalRows: boolean = true;
+
+	/** Show child count badge for parent nodes */
+	export let showChildCount: boolean = true;
+
+	/** Maximum text length before showing tooltip (0 = always show tooltip) */
+	export let tooltipMaxLength: number = 50;
+
+	/** Auto-add tooltip for long text in all columns */
+	export let autoTooltipForLongText: boolean = true;
+
 	// ==================== Phase 2 Features ====================
 
 	/** Enable lazy loading of children */
@@ -158,6 +172,7 @@
 	let gridContainer: HTMLElement;
 	let gridApi: GridApi | null = null;
 	let isDarkMode = false;
+	let resizeObserver: ResizeObserver | null = null;
 	let breadcrumbPath: string = '';
 	let typeAheadBuffer: string = '';
 	let typeAheadTimer: ReturnType<typeof setTimeout> | null = null;
@@ -297,6 +312,8 @@
 		index: number;
 		setSize: number;
 		posInSet: number;
+		totalDescendants: number; // Total count of all descendants (recursive)
+		directChildren: number; // Count of direct children only
 	}
 
 	function buildTree(flatData: any[]): TreeNode[] {
@@ -316,7 +333,9 @@
 				pathIds: [],
 				index: idx,
 				setSize: 0,
-				posInSet: 0
+				posInSet: 0,
+				totalDescendants: 0,
+				directChildren: 0
 			});
 		});
 
@@ -338,7 +357,7 @@
 		});
 
 		// Third pass: calculate depths, paths, ARIA attributes, sort children
-		function processNode(node: TreeNode, depth: number, parentPath: string, parentPathIds: string[]): void {
+		function processNode(node: TreeNode, depth: number, parentPath: string, parentPathIds: string[]): number {
 			node.depth = depth;
 			const label = node.data[labelField] || '';
 			const nodeId = String(node.data[nodeIdField] || '');
@@ -363,12 +382,19 @@
 				return aLabel.localeCompare(bLabel);
 			});
 
-			// Set ARIA setsize and posinset for siblings
+			// Calculate direct children count
+			node.directChildren = node.children.length;
+
+			// Set ARIA setsize and posinset for siblings, and calculate total descendants
 			node.setSize = node.children.length;
+			let totalDescendants = node.children.length;
 			node.children.forEach((child, idx) => {
 				child.posInSet = idx + 1;
-				processNode(child, depth + 1, node.path, node.pathIds);
+				totalDescendants += processNode(child, depth + 1, node.path, node.pathIds);
 			});
+			node.totalDescendants = totalDescendants;
+
+			return totalDescendants;
 		}
 
 		// Sort roots and process
@@ -405,7 +431,9 @@
 				_treeNodeId: String(node.data[nodeIdField] || ''),
 				_treeSetSize: siblingCount,
 				_treePosInSet: siblingIndex + 1,
-				_treeLevel: node.depth + 1 // ARIA level is 1-based
+				_treeLevel: node.depth + 1, // ARIA level is 1-based
+				_treeTotalDescendants: node.totalDescendants,
+				_treeDirectChildren: node.directChildren
 			});
 
 			if (node.isExpanded && node.children.length > 0) {
@@ -725,17 +753,107 @@
 				// ARIA attributes for treeitem
 				const ariaAttrs = `role="treeitem" aria-level="${level}" aria-setsize="${setSize}" aria-posinset="${posInSet}"${hasChildren ? ` aria-expanded="${isExpanded}"` : ''}`;
 
+				// Child count badge for parent nodes (only if showChildCount is enabled)
+				let childCountBadge = '';
+				if (showChildCount && hasChildren) {
+					const totalDescendants = data._treeTotalDescendants || 0;
+					if (totalDescendants > 0) {
+						childCountBadge = `<span class="tree-child-count" title="${totalDescendants} items inside">(${totalDescendants})</span>`;
+					}
+				}
+
 				return `<div
 					${ariaAttrs}
 					${tooltip}
 					style="padding-left:${indent}px;display:flex;align-items:center;white-space:nowrap;height:100%;"
 					data-path="${path}"
 					data-node-id="${nodeId}"
-				>${dragHandle}${toggleBtn}${icon}<span class="tree-label">${label}</span></div>`;
+				>${dragHandle}${toggleBtn}${icon}<span class="tree-label">${label}</span>${childCountBadge}</div>`;
 			}
 		};
 
-		return [treeColumn, ...columnDefs.slice(1)];
+		// Apply auto-tooltip for long text in other columns
+		const processedOtherColumns = columnDefs.slice(1).map(col => {
+			if (!autoTooltipForLongText) return col;
+
+			// Skip columns that already have custom cellRenderer
+			if (col.cellRenderer) return col;
+
+			// Add tooltip wrapper for text columns
+			return {
+				...col,
+				cellRenderer: (params: any) => {
+					const value = params.value;
+					if (value === null || value === undefined) return '';
+
+					const text = String(value);
+					const needsTooltip = tooltipMaxLength === 0 || text.length > tooltipMaxLength;
+
+					if (needsTooltip) {
+						const displayText = tooltipMaxLength > 0 && text.length > tooltipMaxLength
+							? text.substring(0, tooltipMaxLength) + '...'
+							: text;
+						return `<span class="tree-cell-text" title="${text.replace(/"/g, '&quot;')}">${displayText}</span>`;
+					}
+					return text;
+				}
+			};
+		});
+
+		return [treeColumn, ...processedOtherColumns];
+	}
+
+	// ==================== Helper Functions for Column Definitions ====================
+
+	/**
+	 * Create a description column with automatic tooltip for long text.
+	 * Use this helper when defining columnDefs to get consistent tooltip behavior.
+	 *
+	 * @example
+	 * columnDefs = [
+	 *   { field: 'name', headerName: 'Name' },
+	 *   createDescriptionColumn('description', 'Description', { width: 300 }),
+	 * ];
+	 */
+	export function createDescriptionColumn(
+		field: string,
+		headerName: string,
+		options: Partial<ColDef> = {}
+	): ColDef {
+		return {
+			field,
+			headerName,
+			flex: 1,
+			minWidth: 200,
+			...options,
+			cellRenderer: (params: any) => {
+				const value = params.value;
+				if (value === null || value === undefined || value === '') {
+					return '<span class="text-gray-400 dark:text-gray-500">-</span>';
+				}
+
+				const text = String(value);
+				const maxLen = tooltipMaxLength || 50;
+				const needsTooltip = text.length > maxLen;
+
+				if (needsTooltip) {
+					const displayText = text.substring(0, maxLen) + '...';
+					return `<span class="tree-cell-description" title="${text.replace(/"/g, '&quot;').replace(/\n/g, '&#10;')}">${displayText}</span>`;
+				}
+				return `<span class="tree-cell-description">${text}</span>`;
+			},
+			tooltipField: field,
+			tooltipComponent: undefined // Use default browser tooltip
+		};
+	}
+
+	/**
+	 * Get total descendants count for a node by ID.
+	 * Useful for external components that need this info.
+	 */
+	export function getDescendantsCount(nodeId: string): number {
+		const node = flattenedData.find(n => n._treeNodeId === nodeId);
+		return node?._treeTotalDescendants || 0;
 	}
 
 	// ==================== Event Handlers ====================
@@ -1061,6 +1179,7 @@
 
 	function buildGridOptions(): GridOptions {
 		return {
+			theme: 'legacy',  // Use legacy CSS themes (ag-grid.css) instead of Theming API
 			columnDefs: buildColumnDefs(),
 			rowData: flattenedData,
 			rowHeight,
@@ -1499,6 +1618,13 @@
 
 		if (gridContainer) {
 			createGrid(gridContainer, buildGridOptions());
+
+			// Note: ResizeObserver removed - grid maintains fixed width, chatbox overlays on top
+			// If responsive resize is needed in future, uncomment:
+			// resizeObserver = new ResizeObserver(() => {
+			//     if (gridApi) setTimeout(() => gridApi?.sizeColumnsToFit(), 100);
+			// });
+			// resizeObserver.observe(gridContainer);
 		}
 	});
 
@@ -1512,6 +1638,11 @@
 
 		if (darkModeObserver) {
 			darkModeObserver.disconnect();
+		}
+
+		if (resizeObserver) {
+			resizeObserver.disconnect();
+			resizeObserver = null;
 		}
 
 		const viewport = gridContainer?.querySelector('.ag-body-viewport');
@@ -1569,10 +1700,29 @@
 		bind:this={gridContainer}
 		id={gridId}
 		class="ag-theme-quartz webui-tree-grid {isDarkMode ? 'ag-theme-quartz-dark' : ''}"
-		style="width: 100%; height: {showBreadcrumb && breadcrumbPath ? 'calc(100% - 28px)' : '100%'};"
+		style="width: 100%; height: calc(100% - {(showBreadcrumb && breadcrumbPath ? 28 : 0) + (showTotalRows ? 28 : 0)}px);"
 		role="tree"
 		aria-label={ariaLabel}
 	></div>
+
+	{#if showTotalRows}
+		<div class="webui-tree-statusbar" aria-label="Grid statistics">
+			<span class="statusbar-item">
+				<span class="statusbar-label">Total:</span>
+				<span class="statusbar-value">{totalNodes.toLocaleString()}</span>
+			</span>
+			<span class="statusbar-divider">|</span>
+			<span class="statusbar-item">
+				<span class="statusbar-label">Visible:</span>
+				<span class="statusbar-value">{visibleNodes.toLocaleString()}</span>
+			</span>
+			<span class="statusbar-divider">|</span>
+			<span class="statusbar-item">
+				<span class="statusbar-label">Expanded:</span>
+				<span class="statusbar-value">{expandedCount}</span>
+			</span>
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -1650,6 +1800,7 @@
 	}
 
 	/* AG Grid Theme Overrides */
+	/* AG Grid Theme - Typography: xs (11px), compact rows */
 	:global(.webui-tree-grid.ag-theme-quartz) {
 		--ag-background-color: var(--webui-tree-bg, #ffffff);
 		--ag-header-background-color: var(--webui-tree-header-bg, #f3f4f6);
@@ -1658,7 +1809,7 @@
 		--ag-selected-row-background-color: var(--webui-tree-selected, #dbeafe);
 		--ag-foreground-color: var(--webui-tree-text, #1f2937);
 		--ag-border-color: var(--webui-tree-border, #e5e7eb);
-		--ag-font-size: 13px;
+		--ag-font-size: var(--hbc-font-size-xs, 11px); /* xs = 11px standard */
 		--ag-range-selection-border-color: var(--webui-tree-accent, #3b82f6);
 	}
 
@@ -1670,7 +1821,7 @@
 		--ag-selected-row-background-color: var(--webui-tree-selected, #1e3a5f);
 		--ag-foreground-color: var(--webui-tree-text, #e5e7eb);
 		--ag-border-color: var(--webui-tree-border, #4b5563);
-		--ag-font-size: 13px;
+		--ag-font-size: var(--hbc-font-size-xs, 11px); /* xs = 11px standard */
 	}
 
 	/* Tree toggle button styling */
@@ -1699,10 +1850,64 @@
 		color: var(--webui-tree-accent, #1d4ed8) !important;
 	}
 
-	/* Tree label styling */
+	/* Tree label styling - match grid font size (xs = 11px) */
 	:global(.webui-tree-grid .tree-label) {
 		overflow: hidden;
 		text-overflow: ellipsis;
+		font-size: var(--ag-font-size, 11px) !important;
+	}
+
+	/* Parent rows (has children / group rows) - ALL columns bold */
+	:global(.webui-tree-grid .ag-row-group),
+	:global(.webui-tree-grid .ag-row-group .ag-cell),
+	:global(.webui-tree-grid .ag-row-group .ag-cell *),
+	:global(.webui-tree-grid .ag-row-group-expanded),
+	:global(.webui-tree-grid .ag-row-group-expanded .ag-cell),
+	:global(.webui-tree-grid .ag-row-group-expanded .ag-cell *),
+	:global(.webui-tree-grid .ag-row-group-contracted),
+	:global(.webui-tree-grid .ag-row-group-contracted .ag-cell),
+	:global(.webui-tree-grid .ag-row-group-contracted .ag-cell *) {
+		font-weight: 600 !important;
+	}
+
+	/* Leaf rows (no children) - ALL columns NOT bold */
+	:global(.webui-tree-grid .ag-row:not(.ag-row-group)),
+	:global(.webui-tree-grid .ag-row:not(.ag-row-group) .ag-cell),
+	:global(.webui-tree-grid .ag-row:not(.ag-row-group) .ag-cell *) {
+		font-weight: 400 !important;
+	}
+
+	/* Cell content vertical centering */
+	:global(.webui-tree-grid .ag-cell) {
+		display: flex !important;
+		align-items: center !important;
+	}
+
+	:global(.webui-tree-grid .ag-cell-value) {
+		display: flex !important;
+		align-items: center !important;
+		width: 100%;
+		overflow: hidden;
+	}
+
+	/* ALL cells - allow wrap, compact line-height */
+	:global(.webui-tree-grid .ag-cell),
+	:global(.webui-tree-grid .ag-cell-value),
+	:global(.webui-tree-grid .ag-cell-value span),
+	:global(.webui-tree-grid .ag-cell-value div),
+	:global(.webui-tree-grid .ag-cell-wrapper),
+	:global(.webui-tree-grid .ag-cell-wrapper span),
+	:global(.webui-tree-grid .ag-cell-wrapper div) {
+		white-space: normal !important;
+		word-wrap: break-word !important;
+		overflow-wrap: break-word !important;
+		line-height: 1.2 !important;
+	}
+
+	/* Compact cell padding */
+	:global(.webui-tree-grid .ag-cell) {
+		padding-top: 2px !important;
+		padding-bottom: 2px !important;
 	}
 
 	/* Row styling */
@@ -1802,5 +2007,99 @@
 	/* Dark mode drag indicators */
 	:global(.dark .webui-tree-grid .ag-row.tree-dragging) {
 		background: var(--webui-tree-hover, #4b5563) !important;
+	}
+
+	/* ==================== Child Count Badge ==================== */
+
+	:global(.webui-tree-grid .tree-child-count) {
+		margin-left: 6px;
+		padding: 1px 6px;
+		font-size: 11px;
+		font-weight: 500;
+		color: #6b7280;
+		background: #f3f4f6;
+		border-radius: 10px;
+		cursor: help;
+	}
+
+	:global(.dark .webui-tree-grid .tree-child-count) {
+		color: #9ca3af;
+		background: #374151;
+	}
+
+	:global(.webui-tree-grid .ag-row:hover .tree-child-count) {
+		background: #e5e7eb;
+	}
+
+	:global(.dark .webui-tree-grid .ag-row:hover .tree-child-count) {
+		background: #4b5563;
+	}
+
+	/* ==================== Status Bar ==================== */
+
+	.webui-tree-statusbar {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 4px 12px;
+		background: var(--webui-tree-header-bg, #f3f4f6);
+		border-top: 1px solid var(--webui-tree-border, #e5e7eb);
+		font-size: var(--hbc-font-size-xs, 11px);
+		font-weight: 600;
+		color: var(--webui-tree-text, #6b7280);
+		height: 28px;
+	}
+
+	:global(.dark) .webui-tree-statusbar {
+		background: var(--webui-tree-header-bg, #374151);
+		border-color: var(--webui-tree-border, #4b5563);
+		color: var(--webui-tree-text, #9ca3af);
+	}
+
+	.statusbar-item {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.statusbar-label {
+		color: #9ca3af;
+	}
+
+	:global(.dark) .statusbar-label {
+		color: #6b7280;
+	}
+
+	.statusbar-value {
+		font-weight: 600;
+		color: var(--webui-tree-accent, #3b82f6);
+	}
+
+	.statusbar-divider {
+		color: #d1d5db;
+	}
+
+	:global(.dark) .statusbar-divider {
+		color: #4b5563;
+	}
+
+	/* ==================== Long Text with Tooltip ==================== */
+
+	:global(.webui-tree-grid .tree-cell-text),
+	:global(.webui-tree-grid .tree-cell-description) {
+		display: block;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		cursor: help;
+	}
+
+	:global(.webui-tree-grid .tree-cell-description) {
+		color: #6b7280;
+		font-size: 12px;
+	}
+
+	:global(.dark .webui-tree-grid .tree-cell-description) {
+		color: #9ca3af;
 	}
 </style>

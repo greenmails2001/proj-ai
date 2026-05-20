@@ -421,15 +421,62 @@ export function extractLangGraphSteps(content: string, isStreaming: boolean = fa
 }
 
 /**
- * Check if content has LangGraph pattern steps (P01, P02, etc.)
+ * Check if content has LangGraph pattern steps (P01, P02, etc.) or HBCG workflow steps
+ *
+ * Detects:
+ * - Explicit pattern markers: P01, P02, etc.
+ * - LangGraph step format: "**Step N: P0X ..."
+ * - HBCG workflow steps: "**Step N: Entry/Routing/Execute/Constitutional Check/Output**"
  */
 export function hasLangGraphPatternSteps(content: string): boolean {
-	// Check for explicit pattern markers
+	// Check for explicit pattern markers (P01, P02, etc.)
 	const hasPatternMarker = /P\d{2}[_\s]/i.test(content);
-	// Check for LangGraph step format
+
+	// Check for LangGraph step format: **Step N: P0X ...
 	const hasLangGraphFormat = /\*\*Step\s*\d+:\s*P\d{2}/i.test(content);
 
-	return hasPatternMarker || hasLangGraphFormat;
+	// Check for HBCG workflow steps: **Step N: Entry/Routing/Execute/etc.**
+	// These are standard workflow orchestration steps
+	const hbcgStepKeywords = [
+		'entry',
+		'routing',
+		'route',
+		'execute',
+		'execution',
+		'constitutional',
+		'constitutional check',
+		'guardrails',
+		'output',
+		'planning',
+		'analysis',
+		'reasoning',
+		'tool use',
+		'tool_use',
+		'reflection',
+		'human in loop',
+		'hitl',
+		'multi agent',
+		'multi-agent',
+		'parallelization',
+		'memory',
+		'evaluation',
+		'orchestrator',
+		'orchestration'
+	];
+
+	// Build regex pattern for HBCG workflow steps
+	const hbcgKeywordPattern = hbcgStepKeywords.join('|');
+	const hasHbcgWorkflowSteps = new RegExp(
+		`\\*\\*Step\\s*\\d+:\\s*(${hbcgKeywordPattern})`,
+		'i'
+	).test(content);
+
+	// Also check for generic multi-step format with 3+ steps
+	// Pattern: multiple "**Step N:" headers (indicates structured workflow)
+	const stepHeaders = content.match(/\*\*Step\s*\d+:/gi) || [];
+	const hasMultipleSteps = stepHeaders.length >= 3;
+
+	return hasPatternMarker || hasLangGraphFormat || hasHbcgWorkflowSteps || hasMultipleSteps;
 }
 
 /**
@@ -440,6 +487,10 @@ export function hasLangGraphPatternSteps(content: string): boolean {
  * 2. Show Final Answer separately (content after ALL steps end)
  *
  * This function identifies what comes AFTER the last step's content.
+ *
+ * Detection priority:
+ * 1. Explicit marker: ## Final Answer, **Conclusion**, ---, etc.
+ * 2. Heuristic: Trailing content after last step that doesn't look like step content
  *
  * @param content Full message content with steps
  * @returns Content after the last step (Final Answer), or empty if still streaming
@@ -477,7 +528,7 @@ export function extractFinalAnswer(content: string): string {
 	// Last step's content ends at:
 	// 1. An explicit Final Answer marker, OR
 	// 2. A clear section break (double newline + non-step heading), OR
-	// 3. End of content (but we need to detect if there's trailing content)
+	// 3. Heuristic: Content after a clear gap that doesn't belong to the step
 
 	const lastStep = steps[steps.length - 1];
 	const afterLastStepHeader = content.slice(lastStep.index + lastStep.match.length);
@@ -510,26 +561,37 @@ export function extractFinalAnswer(content: string): string {
 		return finalContent.replace(/^\n+/, '');
 	}
 
-	// No explicit Final Answer marker found
-	// Frontend does NOT guess - LangGraph patterns must output explicit markers
+	// Heuristic detection: Look for trailing content after the step content ends
 	//
-	// Expected output format from LangGraph hbcg patterns:
+	// Step content typically ends with:
+	// - A code block (```)
+	// - A bullet list
+	// - Technical details
 	//
-	//   **Step 1: Planning**
-	//   [step content]
+	// Final Answer typically:
+	// - Starts with a paragraph after 2+ newlines
+	// - Is a summary/conclusion paragraph
+	// - Doesn't contain step-like formatting
 	//
-	//   **Step 2: Analysis**
-	//   [step content]
-	//
-	//   ## Final Answer
-	//   [final answer content here]
-	//
-	// Supported markers (case-insensitive):
-	//   - ## Final Answer / ## Kết luận / ## Tóm tắt / ## Summary
-	//   - **Final Answer** / **Kết luận**
-	//   - --- (horizontal rule followed by content)
-	//
-	// To add Final Answer support: Update LangGraph pattern prompts to include marker
+	// Pattern: Find content after 3+ newlines that looks like a conclusion
+	const trailingContentMatch = afterLastStepHeader.match(/\n{3,}([^*`#\n][^\n]{20,})/);
+	if (trailingContentMatch && trailingContentMatch.index !== undefined) {
+		// Check if this looks like a conclusion (not a continuation of step content)
+		const potentialFinal = afterLastStepHeader.slice(trailingContentMatch.index).trim();
+
+		// Exclude if it looks like code or bullet points
+		if (!potentialFinal.startsWith('```') &&
+			!potentialFinal.startsWith('-') &&
+			!potentialFinal.startsWith('*') &&
+			!potentialFinal.startsWith('1.') &&
+			potentialFinal.length > 50) {
+			return potentialFinal;
+		}
+	}
+
+	// No explicit Final Answer marker found and no clear trailing content
+	// Return empty - steps are rendered by LangGraphStepRenderer
+	// User can see step content by expanding each step
 	return '';
 }
 

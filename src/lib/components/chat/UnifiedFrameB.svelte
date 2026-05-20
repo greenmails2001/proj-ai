@@ -34,8 +34,9 @@
 
 	// Props
 	export let visible = false;
-	export let activeTab: 'artifact' | 'workflow' | 'code' = 'artifact';
+	export let activeTab: 'artifact' | 'workflow' | 'code' | 'univer' = 'artifact';
 	export let embedded = false; // true = render inside Pane (no fixed), false = fixed overlay
+	export let showUniver = false; // Show Univer spreadsheet tab
 
 	// Artifact props
 	export let artifact: {
@@ -45,6 +46,13 @@
 		language?: string;
 		content: string;
 	} | null = null;
+
+	// Univer state
+	let univerIframe: HTMLIFrameElement;
+	let univerLoaded = false;
+	let univerError: string | null = null;
+	// Direct access to Univer frontend without Caddy proxy
+	const UNIVER_EMBED_URL = `http://${window.location.hostname}:7910/`;
 
 	// State
 	let isClosing = false;
@@ -114,13 +122,52 @@
 
 	// Available tabs
 	$: tabs = [
+		...(showUniver ? [{ id: 'univer' as const, label: 'Spreadsheet', icon: '📊' }] : []),
 		...(hasClaudeArtifact ? [{ id: 'artifact' as const, label: 'Artifact', icon: '📄' }] : []),
 		...(hasCodeArtifact ? [{ id: 'code' as const, label: 'Code', icon: '💻' }] : []),
 		...(hasWorkflow ? [{ id: 'workflow' as const, label: 'Workflow', icon: '⚙️' }] : [])
 	];
 
+	// Univer token management
+	let univerToken: string | null = null;
+	let univerTokenExpiry: number = 0;
+
+	async function fetchUniverToken() {
+		try {
+			const response = await fetch('/api/v1/embed/token?purpose=univer');
+			if (!response.ok) {
+				univerError = 'Failed to get embed token';
+				return;
+			}
+			const data = await response.json();
+			univerToken = data.token;
+			univerTokenExpiry = Date.now() + (data.expires_in * 1000) - 60000; // Refresh 1 min before expiry
+			univerError = null;
+		} catch (e: any) {
+			univerError = e.message || 'Token fetch failed';
+		}
+	}
+
+	// Fetch token when Univer tab is shown
+	$: if (showUniver && activeTab === 'univer' && (!univerToken || Date.now() > univerTokenExpiry)) {
+		fetchUniverToken();
+	}
+
+	// Build Univer iframe URL with token
+	$: univerIframeUrl = univerToken ? `${UNIVER_EMBED_URL}?token=${univerToken}` : null;
+
+	function handleUniverLoad() {
+		univerLoaded = true;
+		univerError = null;
+	}
+
+	function handleUniverError() {
+		univerError = 'Failed to load Univer spreadsheet';
+		univerLoaded = false;
+	}
+
 	// Show panel if any content is available
-	$: shouldShow = visible || hasClaudeArtifact || hasCodeArtifact || hasWorkflow;
+	$: shouldShow = visible || showUniver || hasClaudeArtifact || hasCodeArtifact || hasWorkflow;
 
 	const MIN_WIDTH = 400;
 	const MAX_WIDTH = typeof window !== 'undefined' ? Math.min(1000, window.innerWidth * 0.6) : 800;
@@ -468,7 +515,26 @@
 			</div>
 
 			<!-- Sub-header with title (minimal) -->
-			{#if activeTab === 'artifact' && claudeArtifact}
+			{#if activeTab === 'univer' && showUniver}
+				<div class="px-4 pb-2 flex items-center justify-between">
+					<div class="text-sm font-medium text-gray-900 dark:text-gray-100">
+						BDS Payment Spreadsheet
+					</div>
+					<div class="flex items-center gap-2 text-xs text-gray-500">
+						{#if univerLoaded}
+							<span class="flex items-center gap-1 text-green-600 dark:text-green-400">
+								<span class="w-2 h-2 bg-green-500 rounded-full"></span>
+								Connected
+							</span>
+						{:else}
+							<span class="flex items-center gap-1">
+								<span class="w-2 h-2 bg-yellow-500 rounded-full animate-pulse"></span>
+								Loading...
+							</span>
+						{/if}
+					</div>
+				</div>
+			{:else if activeTab === 'artifact' && claudeArtifact}
 				<div class="px-4 pb-2">
 					<div class="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
 						{claudeArtifact.title || claudeArtifact.identifier}
@@ -491,7 +557,47 @@
 
 		<!-- Content Area -->
 		<div class="flex-1 overflow-auto">
-			{#if activeTab === 'artifact' && claudeArtifact}
+			{#if activeTab === 'univer' && showUniver}
+				<!-- Univer Spreadsheet iframe -->
+				<div class="h-full w-full relative">
+					{#if univerError}
+						<div class="absolute inset-0 flex items-center justify-center bg-gray-50 dark:bg-gray-800">
+							<div class="text-center p-6">
+								<div class="text-4xl mb-4">⚠️</div>
+								<p class="text-red-600 dark:text-red-400 mb-4">{univerError}</p>
+								<button
+									on:click={fetchUniverToken}
+									class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
+								>
+									Retry
+								</button>
+							</div>
+						</div>
+					{:else if !univerIframeUrl}
+						<div class="absolute inset-0 flex items-center justify-center bg-gray-50 dark:bg-gray-800">
+							<div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+							<span class="ml-3 text-gray-600 dark:text-gray-400">Loading token...</span>
+						</div>
+					{:else}
+						{#if !univerLoaded}
+							<div class="absolute inset-0 flex items-center justify-center bg-gray-50 dark:bg-gray-800 z-10">
+								<div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+								<span class="ml-3 text-gray-600 dark:text-gray-400">Loading Univer...</span>
+							</div>
+						{/if}
+						<iframe
+							bind:this={univerIframe}
+							src={univerIframeUrl}
+							class="w-full h-full border-0"
+							title="Univer Spreadsheet"
+							sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"
+							on:load={handleUniverLoad}
+							on:error={handleUniverError}
+						></iframe>
+					{/if}
+				</div>
+
+			{:else if activeTab === 'artifact' && claudeArtifact}
 				<!-- Artifact Content (direct render, no wrapper) -->
 				{#if $artifactViewMode === 'code'}
 					<!-- Code View -->

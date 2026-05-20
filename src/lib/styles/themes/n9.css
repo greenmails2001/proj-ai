@@ -1,0 +1,477 @@
+/**
+ * N9 Theme - HBC Design System
+ *
+ * TYPOGRAPHY STANDARDS:
+ * - xs: 11px (tabs, AG Grid cells, sidebar children, chat items, badges, statusbar)
+ * - sm: 13px (sidebar parents, buttons, menus)
+ * - md: 14px (body text, inputs)
+ * - lg: 16px (headings h4-h6)
+ *
+ * AG GRID / TREE GRID:
+ * - All cells: xs (11px) with text wrap, line-height 1.2
+ * - Headers: xs bold (600)
+ * - Parent/group rows: bold (600)
+ * - Leaf/child rows: normal (400)
+ * - Statusbar: xs bold
+ *
+ * BUTTON COLORS:
+ * - Primary: Teal (#14B8A6)
+ * - Secondary: Neutral gray (#E5E5E5)
+ * - Dark mode variants included
+ */
+
+/* ========================================
+   BUTTON COLOR VARIABLES
+   ======================================== */
+
+.theme-n9 {
+  /* ========================================
+     TYPOGRAPHY - Standard sizes
+     ======================================== */
+  --hbc-font-size-xs: 11px;
+  --hbc-font-size-sm: 13px;
+  --hbc-font-size-md: 14px;
+  --hbc-font-size-lg: 16px;
+
+  /* ========================================
+     AG GRID / TABLE - Standardized dimensions
+     (Inspired by OpenProject's CSS variable pattern)
+     ======================================== */
+  --hbc-table-row-height: 32px;
+  --hbc-table-header-height: 36px;
+  --hbc-table-header-font-size: var(--hbc-font-size-xs);
+  --hbc-table-cell-font-size: var(--hbc-font-size-xs);
+  --hbc-table-cell-padding: 2px 8px;
+  --hbc-table-cell-line-height: 1.2;
+  --hbc-table-statusbar-height: 28px;
+
+  /* Primary accent - Teal for important buttons */
+  --hbc-accent: #14B8A6;
+  --hbc-accent-hover: #0D9488;
+  --hbc-accent-text: #FFFFFF;
+
+  /* Neutral - Gray for default buttons */
+  --hbc-neutral: #E5E5E5;
+  --hbc-neutral-hover: #D4D4D4;
+  --hbc-neutral-text: #525252;
+
+  /* Border colors for buttons */
+  --hbc-border-light: #E9E9E7;
+  --hbc-border-default: #DFDFDD;
+  --hbc-border-dark: #CFCECE;
+}
+
+/* Dark mode button variables */
+.theme-n9.dark {
+  /* Typography - Standard sizes for dark mode */
+  --hbc-font-size-xs: 11px;
+  --hbc-font-size-sm: 13px;
+  --hbc-font-size-md: 14px;
+  --hbc-font-size-lg: 16px;
+
+  /* AG GRID / TABLE - Same dimensions for dark mode */
+  --hbc-table-row-height: 32px;
+  --hbc-table-header-height: 36px;
+  --hbc-table-header-font-size: var(--hbc-font-size-xs);
+  --hbc-table-cell-font-size: var(--hbc-font-size-xs);
+  --hbc-table-cell-padding: 2px 8px;
+  --hbc-table-cell-line-height: 1.2;
+  --hbc-table-statusbar-height: 28px;
+
+  /* Primary accent - Teal (dark mode) */
+  --hbc-accent: #14B8A6;
+  --hbc-accent-hover: #0D9488;
+  --hbc-accent-text: #FFFFFF;
+
+  /* Neutral - Gray for default buttons (dark mode) */
+  --hbc-neutral: #404040;
+  --hbc-neutral-hover: #525252;
+  --hbc-neutral-text: #D4D4D4;
+  --hbc-neutral-dark: #404040;
+
+  /* Border colors (dark mode) */
+  --hbc-border-light: #2F2F2F;
+  --hbc-border-default: #404040;
+  --hbc-border-dark: #505050;
+}
+
+/* ========================================
+   PRIMARY BUTTONS - Teal (important actions)
+   ======================================== */
+
+.theme-n9 button.primary,
+.theme-n9 .btn-primary,
+.theme-n9 .bg-primary-600,
+.theme-n9 button.bg-primary-600 {
+  background-color: var(--hbc-accent) !important;
+  color: var(--hbc-accent-text) !important;
+  border: none;
+  border-radius: 4px;
+  transition: background-color 0.15s ease !important;
+}
+
+.theme-n9 button.primary:hover,
+.theme-n9 .btn-primary:hover,
+.theme-n9 .bg-primary-600:hover,
+.theme-n9 button.bg-primary-600:hover {
+  background-color: var(--hbc-accent-hover) !important;
+}
+
+/* ========================================
+   DEFAULT BUTTONS - Neutral gray
+   ======================================== */
+
+.theme-n9 button.secondary,
+.theme-n9 .btn-secondary {
+  background: var(--hbc-neutral) !important;
+  color: var(--hbc-neutral-text) !important;
+  border: 1px solid var(--hbc-border-default);
+  border-radius: 4px;
+  transition: all 0.15s ease !important;
+}
+
+.theme-n9 button.secondary:hover,
+.theme-n9 .btn-secondary:hover {
+  background: var(--hbc-neutral-hover) !important;
+  border-color: var(--hbc-border-dark) !important;
+}
+
+/* Dark mode default buttons */
+.theme-n9.dark button.secondary,
+.theme-n9.dark .btn-secondary {
+  background: var(--hbc-neutral-dark) !important;
+  color: var(--hbc-neutral-text) !important;
+}
+
+.theme-n9.dark button.secondary:hover,
+.theme-n9.dark .btn-secondary:hover {
+  background: var(--hbc-neutral-hover) !important;
+}
+
+/* ========================================
+   TAILWIND BUTTON COLOR OVERRIDES
+   Teal instead of blue for primary buttons
+   ======================================== */
+
+/* PRIMARY - Blue to Teal */
+.theme-n9 .bg-blue-600,
+.theme-n9 .bg-blue-700,
+.theme-n9 button.bg-blue-600,
+.theme-n9 button.bg-blue-700 {
+  background-color: var(--hbc-accent) !important;
+  color: var(--hbc-accent-text) !important;
+}
+
+.theme-n9 .bg-blue-600:hover,
+.theme-n9 .bg-blue-700:hover,
+.theme-n9 .hover\:bg-blue-700:hover {
+  background-color: var(--hbc-accent-hover) !important;
+}
+
+/* ========================================
+   ROW ACTION BUTTONS - Unified styling
+   Buttons in tables, grids, rows
+   ======================================== */
+
+/* Default: neutral gray */
+.theme-n9 .action-btn,
+.theme-n9 table button,
+.theme-n9 .ag-cell button:not(.dropdown-trigger) {
+  background: var(--hbc-neutral) !important;
+  color: var(--hbc-neutral-text) !important;
+  border: 1px solid var(--hbc-border-light) !important;
+  border-radius: 3px !important;
+  transition: all 0.15s ease !important;
+}
+
+/* Dropdown trigger buttons - transparent background, colored text only */
+.theme-n9 .ag-cell button.dropdown-trigger {
+  all: unset !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 2px 6px !important;
+  font-size: 11px !important;
+  cursor: pointer !important;
+  font-weight: 500 !important;
+  background: transparent !important;
+  border: none !important;
+}
+
+/* Hover effect */
+.theme-n9 .action-btn:hover,
+.theme-n9 table button:hover,
+.theme-n9 .ag-cell button:not(.dropdown-trigger):hover {
+  background: var(--hbc-neutral-hover) !important;
+  border-color: var(--hbc-border-default) !important;
+}
+
+/* Primary action buttons - teal */
+.theme-n9 .action-btn.primary,
+.theme-n9 table button.primary,
+.theme-n9 .ag-cell button.primary {
+  background: var(--hbc-accent) !important;
+  color: var(--hbc-accent-text) !important;
+  border-color: var(--hbc-accent) !important;
+}
+
+.theme-n9 .action-btn.primary:hover,
+.theme-n9 table button.primary:hover,
+.theme-n9 .ag-cell button.primary:hover {
+  background: var(--hbc-accent-hover) !important;
+  border-color: var(--hbc-accent-hover) !important;
+}
+
+/* Dark mode row buttons */
+.theme-n9.dark .action-btn,
+.theme-n9.dark table button,
+.theme-n9.dark .ag-cell button:not(.dropdown-trigger) {
+  background: var(--hbc-neutral-dark) !important;
+  color: var(--hbc-neutral-text) !important;
+}
+
+.theme-n9.dark .action-btn:hover,
+.theme-n9.dark table button:hover,
+.theme-n9.dark .ag-cell button:not(.dropdown-trigger):hover {
+  background: var(--hbc-neutral-hover) !important;
+}
+
+/* ========================================
+   BUTTON HOVER TRANSITION - Global
+   ======================================== */
+
+.theme-n9 button {
+  transition: all 0.15s ease !important;
+}
+
+/* Remove excessive shadows from buttons */
+.theme-n9 button:not(.no-shadow-override) {
+  box-shadow: none !important;
+}
+
+/* ========================================
+   TYPOGRAPHY - Compact text sizes
+   ======================================== */
+
+/* Global text size reduction */
+.theme-n9 {
+  font-size: var(--hbc-font-size-md) !important;
+}
+
+/* Body text */
+.theme-n9 body,
+.theme-n9 p,
+.theme-n9 span,
+.theme-n9 div {
+  font-size: var(--hbc-font-size-md);
+}
+
+/* Small text elements */
+.theme-n9 .text-xs,
+.theme-n9 .text-sm,
+.theme-n9 small,
+.theme-n9 label,
+.theme-n9 caption {
+  font-size: var(--hbc-font-size-sm) !important;
+}
+
+/* Badges, chips, tags */
+.theme-n9 .badge,
+.theme-n9 .chip,
+.theme-n9 .tag,
+.theme-n9 [class*="badge"],
+.theme-n9 [class*="chip"] {
+  font-size: var(--hbc-font-size-xs) !important;
+}
+
+/* Buttons */
+.theme-n9 button,
+.theme-n9 .btn,
+.theme-n9 [type="button"],
+.theme-n9 [type="submit"] {
+  font-size: var(--hbc-font-size-sm) !important;
+}
+
+/* Form inputs */
+.theme-n9 input,
+.theme-n9 select,
+.theme-n9 textarea {
+  font-size: var(--hbc-font-size-md) !important;
+}
+
+/* Tables and grids - font size only */
+.theme-n9 table,
+.theme-n9 th,
+.theme-n9 td {
+  font-size: var(--hbc-font-size-sm) !important;
+}
+
+/* AG Grid - Use standardized table variables */
+.theme-n9 .ag-theme-alpine,
+.theme-n9 .ag-theme-alpine-dark,
+.theme-n9 .ag-theme-quartz,
+.theme-n9 .ag-theme-quartz-dark {
+  --ag-font-size: var(--hbc-table-cell-font-size, 11px) !important;
+  --ag-row-height: var(--hbc-table-row-height, 32px);
+  --ag-header-height: var(--hbc-table-header-height, 36px);
+}
+
+/* AG Grid ALL cells - use standardized cell font size */
+.theme-n9 .ag-cell,
+.theme-n9 .ag-cell-value,
+.theme-n9 .ag-cell-wrapper,
+.theme-n9 .ag-cell *,
+.theme-n9 .ag-group-value,
+.theme-n9 .ag-cell span,
+.theme-n9 .ag-cell div,
+.theme-n9 .ag-cell button,
+.theme-n9 .ag-cell .badge,
+.theme-n9 .ag-cell .chip,
+.theme-n9 .ag-cell [class*="badge"],
+.theme-n9 .ag-cell [class*="chip"],
+.theme-n9 .ag-cell [class*="tag"],
+.theme-n9 .ag-cell .text-xs,
+.theme-n9 .ag-cell .text-sm {
+  font-size: var(--hbc-table-cell-font-size, 11px) !important;
+}
+
+/* AG Grid cell text - wrap and line-height */
+.theme-n9 .ag-cell,
+.theme-n9 .ag-cell * {
+  white-space: normal !important;
+  word-wrap: break-word !important;
+  line-height: var(--hbc-table-cell-line-height, 1.2) !important;
+}
+
+/* AG Grid headers - bold, use standardized header font size */
+.theme-n9 .ag-header-cell-text,
+.theme-n9 .ag-header-cell-label {
+  font-size: var(--hbc-table-header-font-size, 11px) !important;
+  font-weight: 600 !important;
+}
+
+/* Tree Grid - Parent/Group rows bold */
+.theme-n9 .ag-row-group .ag-cell,
+.theme-n9 .ag-row-group-expanded .ag-cell,
+.theme-n9 .ag-row-group-contracted .ag-cell,
+.theme-n9 .webui-tree-grid .ag-row-group,
+.theme-n9 .webui-tree-grid .ag-row-group .tree-label {
+  font-weight: 600 !important;
+}
+
+/* Tree Grid - Leaf/Child rows NOT bold */
+.theme-n9 .ag-row:not(.ag-row-group) .ag-cell,
+.theme-n9 .webui-tree-grid .ag-row:not(.ag-row-group),
+.theme-n9 .webui-tree-grid .ag-row:not(.ag-row-group) .tree-label {
+  font-weight: 400 !important;
+}
+
+/* Headers - proportional sizes */
+.theme-n9 h1 { font-size: 24px !important; }
+.theme-n9 h2 { font-size: 20px !important; }
+.theme-n9 h3 { font-size: 18px !important; }
+.theme-n9 h4 { font-size: var(--hbc-font-size-lg) !important; }
+.theme-n9 h5, .theme-n9 h6 { font-size: var(--hbc-font-size-md) !important; }
+
+/* Sidebar and navigation - Parent items use sm */
+.theme-n9 nav,
+.theme-n9 aside,
+.theme-n9 .sidebar,
+.theme-n9 .menu-item {
+  font-size: var(--hbc-font-size-sm) !important;
+}
+
+/* ========================================
+   OPEN WEBUI SPECIFIC - Sidebar
+   ======================================== */
+
+/* Sidebar parent items - sm (13px) */
+.theme-n9 [class*="sidebar"] > *,
+.theme-n9 [class*="Sidebar"] > * {
+  font-size: var(--hbc-font-size-sm) !important;
+}
+
+/* Sidebar child/nested items - xs (11px) */
+.theme-n9 [class*="sidebar"] * *,
+.theme-n9 [class*="Sidebar"] * *,
+.theme-n9 [class*="sidebar"] li li,
+.theme-n9 [class*="Sidebar"] li li,
+.theme-n9 .sidebar .submenu,
+.theme-n9 .sidebar .submenu *,
+.theme-n9 .sidebar ul ul,
+.theme-n9 .sidebar ul ul * {
+  font-size: var(--hbc-font-size-xs) !important;
+}
+
+/* Chat list items - xs (11px) */
+.theme-n9 .line-clamp-1,
+.theme-n9 .line-clamp-2,
+.theme-n9 .line-clamp-3,
+.theme-n9 .truncate {
+  font-size: var(--hbc-font-size-xs) !important;
+}
+
+/* Override Tailwind text-sm and text-xs */
+.theme-n9 .text-sm {
+  font-size: var(--hbc-font-size-sm) !important;
+}
+
+.theme-n9 .text-xs {
+  font-size: var(--hbc-font-size-xs) !important;
+}
+
+.theme-n9 .text-base {
+  font-size: var(--hbc-font-size-md) !important;
+}
+
+.theme-n9 .text-lg {
+  font-size: var(--hbc-font-size-lg) !important;
+}
+
+/* Menu dropdowns */
+.theme-n9 [role="menu"],
+.theme-n9 [role="menuitem"],
+.theme-n9 .dropdown-menu,
+.theme-n9 .context-menu {
+  font-size: var(--hbc-font-size-sm) !important;
+}
+
+/* Model selector */
+.theme-n9 select option,
+.theme-n9 .model-selector,
+.theme-n9 [class*="selector"] {
+  font-size: var(--hbc-font-size-sm) !important;
+}
+
+/* Chat input area */
+.theme-n9 textarea#chat-input,
+.theme-n9 .chat-input,
+.theme-n9 [contenteditable] {
+  font-size: var(--hbc-font-size-md) !important;
+}
+
+/* ========================================
+   TABS - Use xs (11px) instead of sm
+   ======================================== */
+.theme-n9 [role="tab"],
+.theme-n9 [role="tablist"],
+.theme-n9 [role="tablist"] *,
+.theme-n9 [class*="tab-"],
+.theme-n9 [class*="Tab"],
+.theme-n9 .tabs,
+.theme-n9 .tabs * {
+  font-size: var(--hbc-font-size-xs) !important;
+}
+
+/* ========================================
+   STATUSBAR (Tree Grid totals) - xs bold
+   ======================================== */
+.theme-n9 .webui-tree-statusbar,
+.theme-n9 .webui-tree-statusbar *,
+.theme-n9 .statusbar-item,
+.theme-n9 .statusbar-label,
+.theme-n9 .statusbar-value,
+.theme-n9 .statusbar-divider {
+  font-size: var(--hbc-font-size-xs) !important;
+  font-weight: 600 !important;
+}

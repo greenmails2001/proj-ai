@@ -101,6 +101,7 @@
 	];
 
 	const gridOptions: GridOptions = {
+		theme: 'legacy',  // Use legacy CSS themes
 		columnDefs,
 		rowData: [],
 		defaultColDef: {

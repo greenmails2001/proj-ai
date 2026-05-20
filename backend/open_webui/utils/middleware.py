@@ -1438,6 +1438,8 @@ async def process_chat_payload(request, form_data, user, metadata, model):
 async def process_chat_response(
     request, response, form_data, user, metadata, model, events, tasks
 ):
+    log.info(f"[PROGRESS] process_chat_response: model={form_data.get('model','?')}, streaming={isinstance(response, StreamingResponse)}, session={metadata.get('session_id') is not None}, chat_id={metadata.get('chat_id') is not None}")
+
     async def background_tasks_handler():
         message = None
         messages = []
@@ -1861,6 +1863,7 @@ async def process_chat_response(
 
     # Streaming response
     if event_emitter and event_caller:
+        log.info(f"[PROGRESS] Entering streaming handler for model={form_data.get('model', '?')}")
         task_id = str(uuid4())  # Create a unique task ID.
         model_id = form_data.get("model", "")
 
@@ -2323,6 +2326,10 @@ async def process_chat_response(
                             delta_count = 0
                             last_delta_data = None
 
+                    # Track SSE event type for named events (e.g., event: progress)
+                    current_sse_event_type = None
+                    _line_count = 0
+
                     async for line in response.body_iterator:
                         line = (
                             line.decode("utf-8", "replace")
@@ -2330,9 +2337,21 @@ async def process_chat_response(
                             else line
                         )
                         data = line
+                        _line_count += 1
+
+                        # Log first 3 raw lines for debugging SSE parsing
+                        if _line_count <= 3:
+                            log.info(f"[PROGRESS] SSE line#{_line_count} len={len(data)} repr={repr(data[:100])}")
 
                         # Skip empty lines
                         if not data.strip():
+                            continue
+
+                        # Handle SSE event type line (e.g., "event: progress")
+                        # LangGraph sends: event: progress\ndata: {...}\n\n
+                        if data.startswith("event:"):
+                            current_sse_event_type = data[len("event:"):].strip()
+                            log.info(f"[PROGRESS] SSE event type: '{current_sse_event_type}'")
                             continue
 
                         # "data:" is the prefix for each event
@@ -2344,6 +2363,41 @@ async def process_chat_response(
 
                         try:
                             data = json.loads(data)
+
+                            # Handle LangGraph progress events (SSE event type: progress)
+                            # These are emitted separately from content for Claude Code-style display
+                            if current_sse_event_type == "progress":
+                                log.info(f"[PROGRESS] Forwarding to WebSocket: type={data.get('type')}, thread={data.get('thread_id', 'N/A')[:8]}")
+                                await event_emitter(
+                                    {
+                                        "type": "progress",
+                                        "data": data,
+                                    }
+                                )
+                                current_sse_event_type = None  # Reset for next event
+                                continue
+
+                            # Handle LangGraph done event
+                            if current_sse_event_type == "done":
+                                log.debug(f"LangGraph done event: {data}")
+                                current_sse_event_type = None
+                                # Don't emit - just let the stream end naturally
+                                continue
+
+                            # Handle LangGraph error event
+                            if current_sse_event_type == "error":
+                                log.debug(f"LangGraph error event: {data}")
+                                await event_emitter(
+                                    {
+                                        "type": "chat:message:error",
+                                        "data": {"error": data.get("error", data)},
+                                    }
+                                )
+                                current_sse_event_type = None
+                                continue
+
+                            # Reset event type for content events
+                            current_sse_event_type = None
 
                             data, _ = await process_filter_functions(
                                 request=request,

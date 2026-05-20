@@ -109,6 +109,7 @@
 
 	function buildMasterGridOptions(): GridOptions {
 		return {
+			theme: 'legacy',  // Use legacy CSS themes
 			columnDefs: masterColumnDefs,
 			rowData: masterData,
 			rowHeight,
@@ -182,6 +183,7 @@
 
 	function buildDetailGridOptions(): GridOptions {
 		return {
+			theme: 'legacy',  // Use legacy CSS themes
 			columnDefs: detailColumnDefs,
 			rowData: detailData,
 			rowHeight,

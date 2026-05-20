@@ -1,13 +1,21 @@
 /**
  * HbcAI Enterprise Command Center - Command Store
  *
- * Registry of 120+ commands across 13 categories
- * Integrates with 108+ LangGraph tools
+ * 3-level hierarchical tree mapping to 138 LangGraph tools + 4711 templates:
+ * - Level 1: 12 Categories (budget, schedule, labor, ..., templates)
+ * - Level 2: Subcategories/Groups (boq, wbs, cost, etc.)
+ * - Level 3: Individual tools (create, summary, list, etc.)
+ *
+ * Templates: 120 groups with 4711 construction use cases
+ *
+ * Version: 4.0 - Hybrid Mode (Tools + Templates)
+ * Last updated: 2026-01-26
  */
 
-import { writable, derived } from 'svelte/store';
-import type { HbcAICommand, CommandCategory, CategoryInfo, SelectedProject } from '$lib/types/hbcai-commands';
+import { writable, derived, get } from 'svelte/store';
+import type { HbcAICommand, CommandCategory, CategoryInfo, SelectedProject, CommandTreeNode, CommandNavState } from '$lib/types/hbcai-commands';
 import { CATEGORY_INFO } from '$lib/types/hbcai-commands';
+import { TEMPLATE_TREE } from './hbcai-templates';
 
 // Re-export CATEGORY_INFO for components that import from this store
 export { CATEGORY_INFO };
@@ -1503,3 +1511,595 @@ export function buildQuery(
 
   return query;
 }
+
+// ============================================================
+// TREE NAVIGATION (For HbcAICommands component)
+// ============================================================
+
+/**
+ * Navigation state for tree browsing
+ */
+export const navState = writable<CommandNavState>({
+  currentPath: [],
+  breadcrumbs: []
+});
+
+/**
+ * Current tab: 'tools' or 'templates'
+ */
+export type TabType = 'tools' | 'templates';
+export const currentTab = writable<TabType>('tools');
+
+/**
+ * Get the tree for current tab
+ */
+export function getTreeForTab(tab: TabType): CommandTreeNode[] {
+  return tab === 'tools' ? TOOLS_TREE : TEMPLATES_TREE;
+}
+
+/**
+ * COMMAND_TREE - Tools organized by MCP/Service source
+ *
+ * Structure:
+ * - OpenProject (01): Project management tools (~100 tools)
+ * - VannaAI (02): SQL generation tools (5 tools)
+ * - RAGFlow (03): Document search tools (3 tools)
+ * - n8n (04): Automation tools (10 tools)
+ * - Analysis (05): Data analysis tools (15 tools)
+ * - System (06): Local commands (6 tools)
+ *
+ * Total: ~139 tools
+ * Last updated: 2026-01-27
+ */
+export const COMMAND_TREE: CommandTreeNode[] = [
+  // ========== 01. OPENPROJECT ==========
+  {
+    id: 'openproject',
+    segment: 'openproject',
+    code: '01',
+    name: 'OpenProject',
+    nameVi: 'OpenProject',
+    icon: '📋',
+    description: 'Project management, Budget, Schedule, Resources',
+    descriptionVi: 'Quản lý dự án, Ngân sách, Tiến độ, Nguồn lực',
+    children: [
+      // 01.1 Projects
+      {
+        id: 'op-projects',
+        segment: 'projects',
+        code: '01.1',
+        name: 'Projects',
+        nameVi: 'Dự án',
+        icon: '🏗️',
+        description: 'Project management',
+        descriptionVi: 'Quản lý dự án',
+        children: [
+          { id: 'op-proj-list', segment: 'list', code: '01.1.1', name: 'List Projects', nameVi: 'Danh sách dự án', icon: '📋', tool: 'openproject_list_projects', isPopular: true, descriptionVi: 'Xem danh sách dự án' },
+          { id: 'op-proj-get', segment: 'get', code: '01.1.2', name: 'Get Project', nameVi: 'Chi tiết dự án', icon: '🔍', tool: 'openproject_get_project', descriptionVi: 'Xem chi tiết dự án' },
+          { id: 'op-proj-create', segment: 'create', code: '01.1.3', name: 'Create Project', nameVi: 'Tạo dự án', icon: '➕', tool: 'openproject_create_project', descriptionVi: 'Tạo dự án mới' },
+          { id: 'op-proj-health', segment: 'health', code: '01.1.4', name: 'Health Check', nameVi: 'Kiểm tra API', icon: '❤️', tool: 'openproject_health_check', descriptionVi: 'Kiểm tra kết nối API' }
+        ]
+      },
+      // 01.2 Work Packages
+      {
+        id: 'op-wp',
+        segment: 'wp',
+        code: '01.2',
+        name: 'Work Packages',
+        nameVi: 'Gói công việc',
+        icon: '📦',
+        description: 'Tasks and work packages',
+        descriptionVi: 'Nhiệm vụ và gói công việc',
+        children: [
+          { id: 'op-wp-list', segment: 'list', code: '01.2.1', name: 'List WPs', nameVi: 'Danh sách', icon: '📋', tool: 'openproject_list_work_packages', isPopular: true, descriptionVi: 'Xem danh sách gói công việc' },
+          { id: 'op-wp-get', segment: 'get', code: '01.2.2', name: 'Get WP', nameVi: 'Chi tiết', icon: '🔍', tool: 'openproject_get_work_package', descriptionVi: 'Xem chi tiết gói công việc' },
+          { id: 'op-wp-create', segment: 'create', code: '01.2.3', name: 'Create WP', nameVi: 'Tạo mới', icon: '➕', tool: 'openproject_create_work_package', descriptionVi: 'Tạo gói công việc mới' },
+          { id: 'op-wp-update', segment: 'update', code: '01.2.4', name: 'Update WP', nameVi: 'Cập nhật', icon: '✏️', tool: 'openproject_update_work_package', descriptionVi: 'Cập nhật gói công việc' },
+          { id: 'op-wp-delete', segment: 'delete', code: '01.2.5', name: 'Delete WP', nameVi: 'Xóa', icon: '🗑️', tool: 'openproject_delete_work_package', descriptionVi: 'Xóa gói công việc' },
+          { id: 'op-wp-comment', segment: 'comment', code: '01.2.6', name: 'Add Comment', nameVi: 'Thêm bình luận', icon: '💬', tool: 'openproject_add_comment', descriptionVi: 'Thêm bình luận vào WP' }
+        ]
+      },
+      // 01.3 Budget
+      {
+        id: 'op-budget',
+        segment: 'budget',
+        code: '01.3',
+        name: 'Budget & Cost',
+        nameVi: 'Ngân sách & Chi phí',
+        icon: '📊',
+        description: 'BOQ, WBS, CBS, EVM, Cost tracking',
+        descriptionVi: 'BOQ, WBS, CBS, EVM, Theo dõi chi phí',
+        children: [
+          { id: 'op-boq-summary', segment: 'boq', code: '01.3.1', name: 'BOQ Summary', nameVi: 'Tổng hợp BOQ', icon: '📋', tool: 'openproject_get_boq_summary', queryTemplate: 'Tổng hợp BOQ dự án {project} theo CBS', isPopular: true, descriptionVi: 'Xem tổng hợp BOQ theo CBS' },
+          { id: 'op-boq-create', segment: 'boq-create', code: '01.3.2', name: 'Create BOQ', nameVi: 'Tạo BOQ', icon: '➕', tool: 'openproject_create_boq_item', descriptionVi: 'Tạo mục BOQ mới' },
+          { id: 'op-wbs-create', segment: 'wbs', code: '01.3.3', name: 'Create WBS', nameVi: 'Tạo WBS', icon: '🌳', tool: 'openproject_create_wbs_structure', descriptionVi: 'Tạo cấu trúc WBS' },
+          { id: 'op-cbs-create', segment: 'cbs', code: '01.3.4', name: 'Create CBS', nameVi: 'Tạo CBS', icon: '💰', tool: 'openproject_create_cbs_category', descriptionVi: 'Tạo danh mục CBS' },
+          { id: 'op-budget-list', segment: 'list', code: '01.3.5', name: 'List Budgets', nameVi: 'Danh sách ngân sách', icon: '📋', tool: 'openproject_list_budgets', descriptionVi: 'Xem danh sách ngân sách' },
+          { id: 'op-budget-create', segment: 'create', code: '01.3.6', name: 'Create Budget', nameVi: 'Tạo ngân sách', icon: '➕', tool: 'openproject_create_budget', descriptionVi: 'Tạo ngân sách mới' },
+          { id: 'op-cost-variance', segment: 'variance', code: '01.3.7', name: 'Cost Variance', nameVi: 'Biến động chi phí', icon: '📉', tool: 'openproject_calculate_cost_variance', isPopular: true, descriptionVi: 'So sánh chi phí thực tế với dự toán' },
+          { id: 'op-evm', segment: 'evm', code: '01.3.8', name: 'EVM Metrics', nameVi: 'Chỉ số EVM', icon: '📈', tool: 'openproject_calculate_evm_metrics', isPopular: true, queryTemplate: 'Phân tích EVM dự án {project} với SPI, CPI, EAC', descriptionVi: 'Tính toán SPI, CPI, EAC, ETC' },
+          { id: 'op-rate', segment: 'rate', code: '01.3.9', name: 'Unit Rates', nameVi: 'Đơn giá', icon: '💲', tool: 'openproject_set_unit_rate', descriptionVi: 'Quản lý đơn giá' }
+        ]
+      },
+      // 01.4 Schedule
+      {
+        id: 'op-schedule',
+        segment: 'schedule',
+        code: '01.4',
+        name: 'Schedule',
+        nameVi: 'Tiến độ',
+        icon: '📅',
+        description: 'Gantt, Milestones, Critical path',
+        descriptionVi: 'Gantt, Mốc tiến độ, Đường găng',
+        children: [
+          { id: 'op-gantt', segment: 'gantt', code: '01.4.1', name: 'Gantt Chart', nameVi: 'Biểu đồ Gantt', icon: '📅', tool: 'openproject_get_gantt_data', isPopular: true, descriptionVi: 'Xem biểu đồ Gantt' },
+          { id: 'op-milestone-list', segment: 'milestone', code: '01.4.2', name: 'Milestones', nameVi: 'Mốc tiến độ', icon: '🎯', tool: 'openproject_list_versions', isPopular: true, descriptionVi: 'Xem danh sách mốc' },
+          { id: 'op-milestone-create', segment: 'milestone-create', code: '01.4.3', name: 'Create Milestone', nameVi: 'Tạo mốc', icon: '➕', tool: 'openproject_create_milestone', descriptionVi: 'Tạo mốc mới' },
+          { id: 'op-critical', segment: 'critical', code: '01.4.4', name: 'Critical Path', nameVi: 'Đường găng', icon: '🔴', tool: 'openproject_calculate_critical_path', descriptionVi: 'Phân tích đường găng' },
+          { id: 'op-lookahead', segment: 'lookahead', code: '01.4.5', name: 'Lookahead', nameVi: 'Kế hoạch tuần', icon: '👁️', tool: 'openproject_get_lookahead_schedule', descriptionVi: 'Xem kế hoạch tuần' },
+          { id: 'op-delay', segment: 'delay', code: '01.4.6', name: 'Delay Analysis', nameVi: 'Phân tích chậm trễ', icon: '⏰', tool: 'openproject_analyze_schedule_delay', isPopular: true, descriptionVi: 'Phân tích chậm trễ' }
+        ]
+      },
+      // 01.5 Labor
+      {
+        id: 'op-labor',
+        segment: 'labor',
+        code: '01.5',
+        name: 'Labor',
+        nameVi: 'Nhân công',
+        icon: '👷',
+        description: 'Workforce, Productivity, Skills',
+        descriptionVi: 'Nhân lực, Năng suất, Kỹ năng',
+        children: [
+          { id: 'op-labor-report', segment: 'report', code: '01.5.1', name: 'Labor Report', nameVi: 'Báo cáo nhân công', icon: '📊', tool: 'openproject_get_labor_report', isPopular: true, descriptionVi: 'Xem báo cáo nhân công' },
+          { id: 'op-labor-rate', segment: 'rate', code: '01.5.2', name: 'Labor Rates', nameVi: 'Đơn giá nhân công', icon: '💲', tool: 'openproject_create_labor_rate', descriptionVi: 'Quản lý đơn giá nhân công' },
+          { id: 'op-labor-hours', segment: 'hours', code: '01.5.3', name: 'Log Hours', nameVi: 'Ghi giờ công', icon: '⏱️', tool: 'openproject_log_labor_hours', descriptionVi: 'Ghi nhận giờ làm việc' },
+          { id: 'op-labor-prod', segment: 'productivity', code: '01.5.4', name: 'Productivity', nameVi: 'Năng suất', icon: '📈', tool: 'openproject_calculate_labor_productivity', isPopular: true, descriptionVi: 'Phân tích năng suất' },
+          { id: 'op-labor-team', segment: 'team', code: '01.5.5', name: 'Assign Team', nameVi: 'Phân công tổ đội', icon: '👥', tool: 'openproject_assign_labor_team', descriptionVi: 'Phân công tổ đội' },
+          { id: 'op-labor-workforce', segment: 'workforce', code: '01.5.6', name: 'Workforce Summary', nameVi: 'Tổng hợp nhân lực', icon: '👷', tool: 'openproject_get_workforce_summary', descriptionVi: 'Xem tổng hợp nhân lực' },
+          { id: 'op-labor-cost', segment: 'cost', code: '01.5.7', name: 'Labor Cost', nameVi: 'Chi phí nhân công', icon: '💰', tool: 'openproject_calculate_labor_cost', descriptionVi: 'Tính chi phí nhân công' },
+          { id: 'op-labor-skills', segment: 'skills', code: '01.5.8', name: 'Skills Matrix', nameVi: 'Ma trận kỹ năng', icon: '🎓', tool: 'openproject_get_skill_matrix', descriptionVi: 'Xem ma trận kỹ năng' },
+          { id: 'op-labor-sub', segment: 'subcontractor', code: '01.5.9', name: 'Subcontractors', nameVi: 'Nhà thầu phụ', icon: '🏢', tool: 'openproject_create_subcontractor_package', descriptionVi: 'Quản lý nhà thầu phụ' }
+        ]
+      },
+      // 01.6 Equipment
+      {
+        id: 'op-equipment',
+        segment: 'equipment',
+        code: '01.6',
+        name: 'Equipment',
+        nameVi: 'Thiết bị',
+        icon: '🔧',
+        description: 'Equipment tracking, Maintenance',
+        descriptionVi: 'Theo dõi thiết bị, Bảo trì',
+        children: [
+          { id: 'op-equip-summary', segment: 'summary', code: '01.6.1', name: 'Summary', nameVi: 'Tổng hợp', icon: '📊', tool: 'openproject_get_equipment_summary', isPopular: true, descriptionVi: 'Xem tổng hợp thiết bị' },
+          { id: 'op-equip-rate', segment: 'rate', code: '01.6.2', name: 'Equipment Rates', nameVi: 'Đơn giá thiết bị', icon: '💲', tool: 'openproject_create_equipment_rate', descriptionVi: 'Quản lý đơn giá' },
+          { id: 'op-equip-log', segment: 'log', code: '01.6.3', name: 'Log Usage', nameVi: 'Ghi nhận sử dụng', icon: '📝', tool: 'openproject_log_equipment_usage', descriptionVi: 'Ghi nhận sử dụng' },
+          { id: 'op-equip-rental', segment: 'rental', code: '01.6.4', name: 'Rental', nameVi: 'Thuê thiết bị', icon: '📋', tool: 'openproject_create_equipment_rental', descriptionVi: 'Quản lý thuê' },
+          { id: 'op-equip-maint', segment: 'maintenance', code: '01.6.5', name: 'Maintenance', nameVi: 'Bảo trì', icon: '🛠️', tool: 'openproject_create_maintenance_request', descriptionVi: 'Yêu cầu bảo trì' },
+          { id: 'op-equip-util', segment: 'utilization', code: '01.6.6', name: 'Utilization', nameVi: 'Hiệu suất', icon: '📈', tool: 'openproject_calculate_equipment_utilization', descriptionVi: 'Phân tích hiệu suất' },
+          { id: 'op-equip-fuel', segment: 'fuel', code: '01.6.7', name: 'Fuel Report', nameVi: 'Nhiên liệu', icon: '⛽', tool: 'openproject_get_fuel_report', descriptionVi: 'Báo cáo nhiên liệu' }
+        ]
+      },
+      // 01.7 Materials
+      {
+        id: 'op-materials',
+        segment: 'materials',
+        code: '01.7',
+        name: 'Materials',
+        nameVi: 'Vật tư',
+        icon: '🧱',
+        description: 'Material tracking, Waste',
+        descriptionVi: 'Theo dõi vật tư, Hao phí',
+        children: [
+          { id: 'op-mat-summary', segment: 'summary', code: '01.7.1', name: 'Summary', nameVi: 'Tổng hợp', icon: '📊', tool: 'openproject_get_material_summary', isPopular: true, descriptionVi: 'Xem tổng hợp vật tư' },
+          { id: 'op-mat-req', segment: 'requisition', code: '01.7.2', name: 'Requisition', nameVi: 'Yêu cầu vật tư', icon: '📝', tool: 'openproject_create_material_requisition', descriptionVi: 'Tạo yêu cầu vật tư' },
+          { id: 'op-mat-track', segment: 'track', code: '01.7.3', name: 'Track Usage', nameVi: 'Theo dõi sử dụng', icon: '📋', tool: 'openproject_track_material_usage', descriptionVi: 'Theo dõi sử dụng' },
+          { id: 'op-mat-variance', segment: 'variance', code: '01.7.4', name: 'Variance', nameVi: 'Biến động', icon: '📉', tool: 'openproject_calculate_material_variance', descriptionVi: 'Tính biến động' },
+          { id: 'op-mat-rate', segment: 'rate', code: '01.7.5', name: 'Material Rates', nameVi: 'Đơn giá', icon: '💲', tool: 'openproject_create_material_rate', descriptionVi: 'Quản lý đơn giá' },
+          { id: 'op-mat-waste', segment: 'waste', code: '01.7.6', name: 'Waste Report', nameVi: 'Hao phí', icon: '🗑️', tool: 'openproject_get_waste_report', descriptionVi: 'Báo cáo hao phí' },
+          { id: 'op-mat-link', segment: 'link', code: '01.7.7', name: 'Link to BOQ', nameVi: 'Liên kết BOQ', icon: '🔗', tool: 'openproject_link_material_to_boq', descriptionVi: 'Liên kết với BOQ' }
+        ]
+      },
+      // 01.8 Quality
+      {
+        id: 'op-quality',
+        segment: 'quality',
+        code: '01.8',
+        name: 'Quality',
+        nameVi: 'Chất lượng',
+        icon: '✅',
+        description: 'NCR, Inspections, Punch lists',
+        descriptionVi: 'NCR, Kiểm tra, Danh sách punch',
+        children: [
+          { id: 'op-quality-summary', segment: 'summary', code: '01.8.1', name: 'Quality Summary', nameVi: 'Tổng hợp', icon: '📊', tool: 'openproject_get_quality_summary', isPopular: true, descriptionVi: 'Xem tổng hợp chất lượng' },
+          { id: 'op-quality-ncr', segment: 'ncr', code: '01.8.2', name: 'NCR', nameVi: 'Phiếu NCR', icon: '❌', tool: 'openproject_create_ncr', isPopular: true, descriptionVi: 'Tạo phiếu NCR' },
+          { id: 'op-quality-punch', segment: 'punch', code: '01.8.3', name: 'Punch Items', nameVi: 'Danh sách Punch', icon: '📋', tool: 'openproject_create_punch_item', descriptionVi: 'Tạo mục punch' },
+          { id: 'op-quality-insp', segment: 'inspection', code: '01.8.4', name: 'Inspection', nameVi: 'Kiểm tra', icon: '🔍', tool: 'openproject_create_inspection_record', descriptionVi: 'Ghi nhận kiểm tra' }
+        ]
+      },
+      // 01.9 HSE
+      {
+        id: 'op-hse',
+        segment: 'hse',
+        code: '01.9',
+        name: 'HSE',
+        nameVi: 'An toàn',
+        icon: '⚠️',
+        description: 'Safety, Incidents, Observations',
+        descriptionVi: 'An toàn, Sự cố, Quan sát',
+        children: [
+          { id: 'op-hse-stats', segment: 'stats', code: '01.9.1', name: 'HSE Statistics', nameVi: 'Thống kê HSE', icon: '📊', tool: 'openproject_get_hse_statistics', isPopular: true, descriptionVi: 'Xem thống kê an toàn' },
+          { id: 'op-hse-incident', segment: 'incident', code: '01.9.2', name: 'Incident', nameVi: 'Sự cố', icon: '🚨', tool: 'openproject_create_hse_incident', descriptionVi: 'Báo cáo sự cố' },
+          { id: 'op-hse-obs', segment: 'observation', code: '01.9.3', name: 'Observation', nameVi: 'Quan sát', icon: '👁️', tool: 'openproject_create_safety_observation', descriptionVi: 'Ghi nhận quan sát' }
+        ]
+      },
+      // 01.10 Documents
+      {
+        id: 'op-documents',
+        segment: 'documents',
+        code: '01.10',
+        name: 'Documents',
+        nameVi: 'Tài liệu',
+        icon: '📄',
+        description: 'RFI, Submittals, Transmittals',
+        descriptionVi: 'RFI, Trình duyệt, Chuyển giao',
+        children: [
+          { id: 'op-doc-rfi', segment: 'rfi', code: '01.10.1', name: 'RFI', nameVi: 'Yêu cầu thông tin', icon: '❓', tool: 'openproject_create_rfi', isPopular: true, descriptionVi: 'Tạo RFI' },
+          { id: 'op-doc-submit', segment: 'submittal', code: '01.10.2', name: 'Submittal', nameVi: 'Hồ sơ trình duyệt', icon: '📋', tool: 'openproject_create_submittal', descriptionVi: 'Tạo submittal' },
+          { id: 'op-doc-trans', segment: 'transmittal', code: '01.10.3', name: 'Transmittal', nameVi: 'Phiếu chuyển giao', icon: '📨', tool: 'openproject_create_transmittal', descriptionVi: 'Tạo transmittal' },
+          { id: 'op-doc-reg', segment: 'register', code: '01.10.4', name: 'Doc Register', nameVi: 'Danh mục tài liệu', icon: '📚', tool: 'openproject_get_document_register', descriptionVi: 'Xem danh mục' },
+          { id: 'op-doc-bcf', segment: 'bcf', code: '01.10.5', name: 'BCF Issues', nameVi: 'Phát sinh BCF', icon: '🏗️', tool: 'openproject_create_bcf_issue', descriptionVi: 'Tạo BCF issue' },
+          { id: 'op-doc-wiki', segment: 'wiki', code: '01.10.6', name: 'Wiki', nameVi: 'Wiki', icon: '📖', tool: 'openproject_get_wiki_page', descriptionVi: 'Xem wiki' },
+          { id: 'op-doc-attach', segment: 'attach', code: '01.10.7', name: 'Attachments', nameVi: 'Tệp đính kèm', icon: '📎', tool: 'openproject_upload_attachment', descriptionVi: 'Upload tệp' }
+        ]
+      },
+      // 01.11 Contracts
+      {
+        id: 'op-contracts',
+        segment: 'contracts',
+        code: '01.11',
+        name: 'Contracts',
+        nameVi: 'Hợp đồng',
+        icon: '📋',
+        description: 'Change orders, Claims, Payments',
+        descriptionVi: 'Phát sinh, Khiếu nại, Thanh toán',
+        children: [
+          { id: 'op-contract-create', segment: 'create', code: '01.11.1', name: 'Create Contract', nameVi: 'Tạo hợp đồng', icon: '➕', tool: 'openproject_create_contract', descriptionVi: 'Tạo hợp đồng' },
+          { id: 'op-contract-change', segment: 'change', code: '01.11.2', name: 'Change Order', nameVi: 'Phát sinh', icon: '📝', tool: 'openproject_create_change_order', isPopular: true, descriptionVi: 'Tạo lệnh thay đổi' },
+          { id: 'op-contract-pay', segment: 'payment', code: '01.11.3', name: 'Payment', nameVi: 'Thanh toán', icon: '💰', tool: 'openproject_create_payment_milestone', descriptionVi: 'Tạo mốc thanh toán' },
+          { id: 'op-contract-claim', segment: 'claim', code: '01.11.4', name: 'Claim', nameVi: 'Khiếu nại', icon: '⚖️', tool: 'openproject_create_claim', descriptionVi: 'Tạo khiếu nại' },
+          { id: 'op-contract-summary', segment: 'summary', code: '01.11.5', name: 'Summary', nameVi: 'Tổng hợp', icon: '📊', tool: 'openproject_get_contract_summary', descriptionVi: 'Xem tổng hợp' }
+        ]
+      },
+      // 01.12 Time & Users
+      {
+        id: 'op-admin',
+        segment: 'admin',
+        code: '01.12',
+        name: 'Time & Users',
+        nameVi: 'Thời gian & Người dùng',
+        icon: '⏱️',
+        description: 'Time tracking, Users, Teams',
+        descriptionVi: 'Theo dõi thời gian, Người dùng, Nhóm',
+        children: [
+          { id: 'op-time-list', segment: 'time', code: '01.12.1', name: 'Time Entries', nameVi: 'Mục thời gian', icon: '📋', tool: 'openproject_list_time_entries', descriptionVi: 'Xem danh sách' },
+          { id: 'op-time-log', segment: 'time-log', code: '01.12.2', name: 'Log Time', nameVi: 'Ghi thời gian', icon: '➕', tool: 'openproject_create_time_entry', descriptionVi: 'Ghi nhận thời gian' },
+          { id: 'op-user-list', segment: 'users', code: '01.12.3', name: 'List Users', nameVi: 'Người dùng', icon: '👤', tool: 'openproject_list_users', descriptionVi: 'Xem danh sách người dùng' },
+          { id: 'op-user-groups', segment: 'groups', code: '01.12.4', name: 'Groups', nameVi: 'Nhóm', icon: '👥', tool: 'openproject_list_groups', descriptionVi: 'Xem nhóm' },
+          { id: 'op-relations', segment: 'relations', code: '01.12.5', name: 'Relations', nameVi: 'Liên kết', icon: '🔗', tool: 'openproject_list_relations', descriptionVi: 'Xem liên kết' },
+          { id: 'op-query', segment: 'query', code: '01.12.6', name: 'Execute Query', nameVi: 'Thực thi truy vấn', icon: '▶️', tool: 'openproject_execute_query', descriptionVi: 'Thực thi truy vấn' }
+        ]
+      },
+      // 01.13 Reference Data
+      {
+        id: 'op-ref',
+        segment: 'ref',
+        code: '01.13',
+        name: 'Reference Data',
+        nameVi: 'Dữ liệu tham chiếu',
+        icon: '📚',
+        description: 'Statuses, Types, Priorities',
+        descriptionVi: 'Trạng thái, Loại, Ưu tiên',
+        children: [
+          { id: 'op-ref-status', segment: 'status', code: '01.13.1', name: 'Statuses', nameVi: 'Trạng thái', icon: '🏷️', tool: 'openproject_list_statuses', descriptionVi: 'Xem trạng thái' },
+          { id: 'op-ref-types', segment: 'types', code: '01.13.2', name: 'Types', nameVi: 'Loại', icon: '📑', tool: 'openproject_list_types', descriptionVi: 'Xem loại' },
+          { id: 'op-ref-priorities', segment: 'priorities', code: '01.13.3', name: 'Priorities', nameVi: 'Ưu tiên', icon: '⚡', tool: 'openproject_list_priorities', descriptionVi: 'Xem ưu tiên' },
+          { id: 'op-ref-activities', segment: 'activities', code: '01.13.4', name: 'Activities', nameVi: 'Hoạt động', icon: '📋', tool: 'openproject_list_activities', descriptionVi: 'Xem hoạt động' },
+          { id: 'op-ref-roles', segment: 'roles', code: '01.13.5', name: 'Roles', nameVi: 'Vai trò', icon: '🎭', tool: 'openproject_list_roles', descriptionVi: 'Xem vai trò' },
+          { id: 'op-ref-fields', segment: 'fields', code: '01.13.6', name: 'Custom Fields', nameVi: 'Trường tùy chỉnh', icon: '📝', tool: 'openproject_list_custom_fields', descriptionVi: 'Xem trường' }
+        ]
+      }
+    ]
+  },
+
+  // ========== 02. VANNAAI ==========
+  {
+    id: 'vannaai',
+    segment: 'vannaai',
+    code: '02',
+    name: 'VannaAI',
+    nameVi: 'VannaAI',
+    icon: '🗄️',
+    description: 'SQL generation with AI',
+    descriptionVi: 'Tạo SQL với AI',
+    children: [
+      { id: 'vanna-smart', segment: 'smart', code: '02.1', name: 'Smart SQL', nameVi: 'SQL thông minh', icon: '🧠', tool: 'smart_sql_generate', isPopular: true, descriptionVi: 'Tạo SQL từ mẫu hoặc VannaAI' },
+      { id: 'vanna-generate', segment: 'generate', code: '02.2', name: 'Generate SQL', nameVi: 'Tạo SQL', icon: '🤖', tool: 'vanna_generate_sql', isPopular: true, descriptionVi: 'Tạo SQL với VannaAI RAG' },
+      { id: 'vanna-finetuned', segment: 'finetuned', code: '02.3', name: 'Finetuned Model', nameVi: 'Model tinh chỉnh', icon: '🎯', tool: 'finetuned_generate_sql', descriptionVi: 'Tạo SQL với model tinh chỉnh' },
+      { id: 'vanna-validate', segment: 'validate', code: '02.4', name: 'Validate SQL', nameVi: 'Kiểm tra SQL', icon: '✅', tool: 'validate_sql', descriptionVi: 'Kiểm tra cú pháp SQL' },
+      { id: 'vanna-execute', segment: 'execute', code: '02.5', name: 'Execute Oracle', nameVi: 'Thực thi Oracle', icon: '▶️', tool: 'execute_oracle_query', descriptionVi: 'Thực thi truy vấn Oracle' }
+    ]
+  },
+
+  // ========== 03. RAGFLOW ==========
+  {
+    id: 'ragflow',
+    segment: 'ragflow',
+    code: '03',
+    name: 'RAGFlow',
+    nameVi: 'RAGFlow',
+    icon: '🔍',
+    description: 'Document search with RAG',
+    descriptionVi: 'Tìm kiếm tài liệu với RAG',
+    children: [
+      { id: 'rag-search', segment: 'search', code: '03.1', name: 'Search', nameVi: 'Tìm kiếm', icon: '🔍', tool: 'ragflow_search', isPopular: true, descriptionVi: 'Tìm kiếm ngữ nghĩa trong tài liệu' },
+      { id: 'rag-multi', segment: 'multi', code: '03.2', name: 'Multi-Source', nameVi: 'Đa nguồn', icon: '📚', tool: 'ragflow_multi_source_search', descriptionVi: 'Tìm kiếm nhiều dataset cùng lúc' },
+      { id: 'rag-dataset', segment: 'dataset', code: '03.3', name: 'Dataset Info', nameVi: 'Thông tin dataset', icon: 'ℹ️', tool: 'ragflow_get_dataset_info', descriptionVi: 'Xem thông tin dataset' }
+    ]
+  },
+
+  // ========== 04. N8N ==========
+  {
+    id: 'n8n',
+    segment: 'n8n',
+    code: '04',
+    name: 'n8n',
+    nameVi: 'n8n',
+    icon: '⚡',
+    description: 'Workflow automation',
+    descriptionVi: 'Tự động hóa quy trình',
+    children: [
+      // Workflow Management
+      {
+        id: 'n8n-workflows',
+        segment: 'workflows',
+        code: '04.1',
+        name: 'Workflows',
+        nameVi: 'Quy trình',
+        icon: '🔄',
+        description: 'Workflow management',
+        descriptionVi: 'Quản lý quy trình',
+        children: [
+          { id: 'n8n-wf-list', segment: 'list', code: '04.1.1', name: 'List', nameVi: 'Danh sách', icon: '📋', tool: 'n8n_list_workflows', isPopular: true, descriptionVi: 'Xem danh sách quy trình' },
+          { id: 'n8n-wf-get', segment: 'get', code: '04.1.2', name: 'Get', nameVi: 'Chi tiết', icon: '🔍', tool: 'n8n_get_workflow', descriptionVi: 'Xem chi tiết quy trình' },
+          { id: 'n8n-wf-create', segment: 'create', code: '04.1.3', name: 'Create', nameVi: 'Tạo mới', icon: '➕', tool: 'n8n_create_workflow', descriptionVi: 'Tạo quy trình mới' },
+          { id: 'n8n-wf-update', segment: 'update', code: '04.1.4', name: 'Update', nameVi: 'Cập nhật', icon: '✏️', tool: 'n8n_update_workflow', descriptionVi: 'Cập nhật quy trình' },
+          { id: 'n8n-wf-activate', segment: 'activate', code: '04.1.5', name: 'Activate', nameVi: 'Kích hoạt', icon: '▶️', tool: 'n8n_activate_workflow', descriptionVi: 'Kích hoạt quy trình' },
+          { id: 'n8n-wf-deactivate', segment: 'deactivate', code: '04.1.6', name: 'Deactivate', nameVi: 'Vô hiệu hóa', icon: '⏸️', tool: 'n8n_deactivate_workflow', descriptionVi: 'Vô hiệu hóa quy trình' }
+        ]
+      },
+      { id: 'n8n-trigger', segment: 'trigger', code: '04.2', name: 'Trigger Webhook', nameVi: 'Kích hoạt webhook', icon: '🎯', tool: 'n8n_trigger_webhook_workflow', descriptionVi: 'Kích hoạt qua webhook' },
+      { id: 'n8n-validate', segment: 'validate', code: '04.3', name: 'Validate', nameVi: 'Kiểm tra', icon: '✅', tool: 'n8n_validate_workflow', descriptionVi: 'Kiểm tra tính hợp lệ' },
+      { id: 'n8n-nodes', segment: 'nodes', code: '04.4', name: 'Search Nodes', nameVi: 'Tìm node', icon: '🔎', tool: 'n8n_search_nodes', descriptionVi: 'Tìm kiếm n8n nodes' },
+      { id: 'n8n-node-info', segment: 'node-info', code: '04.5', name: 'Node Info', nameVi: 'Thông tin node', icon: 'ℹ️', tool: 'n8n_get_node_essentials', descriptionVi: 'Xem thông tin node' }
+    ]
+  },
+
+  // ========== 05. ANALYSIS ==========
+  {
+    id: 'analysis',
+    segment: 'analysis',
+    code: '05',
+    name: 'Analysis',
+    nameVi: 'Phân tích',
+    icon: '📊',
+    description: 'Data analysis & code execution',
+    descriptionVi: 'Phân tích dữ liệu & thực thi code',
+    children: [
+      // Code Execution
+      {
+        id: 'analysis-code',
+        segment: 'code',
+        code: '05.1',
+        name: 'Code Execution',
+        nameVi: 'Thực thi code',
+        icon: '💻',
+        description: 'Python and Pandas',
+        descriptionVi: 'Python và Pandas',
+        children: [
+          { id: 'code-python', segment: 'python', code: '05.1.1', name: 'Python', nameVi: 'Python', icon: '🐍', tool: 'execute_python_code', descriptionVi: 'Thực thi code Python' },
+          { id: 'code-pandas', segment: 'pandas', code: '05.1.2', name: 'Pandas', nameVi: 'Pandas', icon: '🐼', tool: 'execute_pandas_query', descriptionVi: 'Thực thi truy vấn Pandas' },
+          { id: 'code-stats', segment: 'stats', code: '05.1.3', name: 'Statistics', nameVi: 'Thống kê', icon: '📊', tool: 'calculate_statistics', descriptionVi: 'Tính toán thống kê' }
+        ]
+      },
+      // File Parsing
+      {
+        id: 'analysis-file',
+        segment: 'file',
+        code: '05.2',
+        name: 'File Parsing',
+        nameVi: 'Phân tích file',
+        icon: '📁',
+        description: 'Parse CSV, JSON, Excel',
+        descriptionVi: 'Phân tích CSV, JSON, Excel',
+        children: [
+          { id: 'file-csv', segment: 'csv', code: '05.2.1', name: 'Parse CSV', nameVi: 'CSV', icon: '📊', tool: 'parse_csv', descriptionVi: 'Phân tích file CSV' },
+          { id: 'file-json', segment: 'json', code: '05.2.2', name: 'Parse JSON', nameVi: 'JSON', icon: '📋', tool: 'parse_json', descriptionVi: 'Phân tích file JSON' },
+          { id: 'file-excel', segment: 'excel', code: '05.2.3', name: 'Parse Excel', nameVi: 'Excel', icon: '📗', tool: 'parse_excel', descriptionVi: 'Phân tích file Excel' },
+          { id: 'file-detect', segment: 'detect', code: '05.2.4', name: 'Detect Format', nameVi: 'Nhận dạng', icon: '🔍', tool: 'detect_file_format', descriptionVi: 'Nhận dạng định dạng file' },
+          { id: 'file-summarize', segment: 'summarize', code: '05.2.5', name: 'Summarize', nameVi: 'Tóm tắt', icon: '📝', tool: 'summarize_data', descriptionVi: 'Tóm tắt dữ liệu' }
+        ]
+      },
+      // Other analysis tools
+      { id: 'analysis-web', segment: 'web', code: '05.3', name: 'Web Search', nameVi: 'Tìm kiếm web', icon: '🌐', tool: 'web_search', descriptionVi: 'Tìm kiếm trên web' },
+      { id: 'analysis-forecast', segment: 'forecast', code: '05.4', name: 'Forecast', nameVi: 'Dự báo', icon: '🔮', tool: 'forecast_completion', descriptionVi: 'Dự báo hoàn thành' },
+      { id: 'analysis-pert', segment: 'pert', code: '05.5', name: 'PERT Estimate', nameVi: 'Ước lượng PERT', icon: '🎲', tool: 'estimate_pert', descriptionVi: 'Ước lượng 3 điểm PERT' },
+      { id: 'analysis-evm', segment: 'evm', code: '05.6', name: 'Calculate EVM', nameVi: 'Tính EVM', icon: '🧮', tool: 'calculate_evm', descriptionVi: 'Tính toán chỉ số EVM' },
+      { id: 'analysis-risk', segment: 'risk', code: '05.7', name: 'Risk Score', nameVi: 'Điểm rủi ro', icon: '⚡', tool: 'calculate_risk_score', descriptionVi: 'Tính điểm rủi ro' },
+      { id: 'analysis-defects', segment: 'defects', code: '05.8', name: 'Defect Analysis', nameVi: 'Phân tích lỗi', icon: '📈', tool: 'analyze_defects', descriptionVi: 'Phân tích Pareto lỗi' },
+      { id: 'analysis-quote', segment: 'quote', code: '05.9', name: 'Analyze Quote', nameVi: 'Phân tích báo giá', icon: '🔍', tool: 'analyze_vendor_quote', descriptionVi: 'Phân tích báo giá' },
+      { id: 'analysis-match', segment: 'match', code: '05.10', name: 'Match Material', nameVi: 'Đối chiếu vật tư', icon: '🔍', tool: 'match_material_name', descriptionVi: 'Đối chiếu tên vật tư' },
+      { id: 'analysis-checklist', segment: 'checklist', code: '05.11', name: 'QC Checklist', nameVi: 'Checklist QC', icon: '☑️', tool: 'get_quality_checklist', descriptionVi: 'Xem checklist kiểm tra' }
+    ]
+  },
+
+  // ========== 06. SYSTEM ==========
+  {
+    id: 'system',
+    segment: 'system',
+    code: '06',
+    name: 'System',
+    nameVi: 'Hệ thống',
+    icon: '⚙️',
+    description: 'Settings, Help, About',
+    descriptionVi: 'Cài đặt, Trợ giúp, Giới thiệu',
+    children: [
+      { id: 'sys-help', segment: 'help', code: '06.1', name: 'Help', nameVi: 'Trợ giúp', icon: '❓', tool: 'local_help', descriptionVi: 'Hiển thị trợ giúp' },
+      { id: 'sys-settings', segment: 'settings', code: '06.2', name: 'Settings', nameVi: 'Cài đặt', icon: '⚙️', tool: 'local_settings', descriptionVi: 'Mở cài đặt' },
+      { id: 'sys-clear', segment: 'clear', code: '06.3', name: 'Clear Chat', nameVi: 'Xóa chat', icon: '🗑️', tool: 'local_clear', descriptionVi: 'Xóa lịch sử chat' },
+      { id: 'sys-export', segment: 'export', code: '06.4', name: 'Export Chat', nameVi: 'Xuất chat', icon: '📤', tool: 'local_export', descriptionVi: 'Xuất lịch sử chat' },
+      { id: 'sys-about', segment: 'about', code: '06.5', name: 'About', nameVi: 'Giới thiệu', icon: 'ℹ️', tool: 'local_about', descriptionVi: 'Giới thiệu HbcAI' },
+      { id: 'sys-publish', segment: 'publish', code: '06.6', name: 'Publish to Ghost', nameVi: 'Đăng lên Ghost', icon: '👻', tool: 'publish_to_ghost', descriptionVi: 'Đăng bài lên Ghost CMS' }
+    ]
+  },
+  // NOTE: TEMPLATE_TREE is now in a separate tab, not nested here
+];
+
+/**
+ * TOOLS_TREE - Only tools (no templates)
+ * For Tab 1: Tools
+ */
+export const TOOLS_TREE: CommandTreeNode[] = COMMAND_TREE;
+
+/**
+ * TEMPLATES_TREE - Only templates
+ * For Tab 2: Templates (use cases)
+ * Re-export children of TEMPLATE_TREE (without the root node) so levels match
+ */
+export const TEMPLATES_TREE: CommandTreeNode[] = TEMPLATE_TREE.children || [];
+
+/**
+ * Get children at current navigation path (uses current tab)
+ */
+export const currentNodes = derived([navState, currentTab], ([$navState, $currentTab]) => {
+  return getChildrenAtPath($navState.currentPath, $currentTab);
+});
+
+/**
+ * Get children at given path for specified tab
+ */
+export function getChildrenAtPath(path: string[], tab: TabType = 'tools'): CommandTreeNode[] {
+  const tree = getTreeForTab(tab);
+  if (path.length === 0) return tree;
+
+  let current: CommandTreeNode[] = tree;
+  for (const segment of path) {
+    const node = current.find(n => n.segment === segment);
+    if (!node || !node.children) return [];
+    current = node.children;
+  }
+  return current;
+}
+
+/**
+ * Get full path string
+ */
+export function getFullPath(pathSegments: string[]): string {
+  return '/' + pathSegments.join('/');
+}
+
+/**
+ * Check if node is a folder (has children)
+ */
+export function isFolder(node: CommandTreeNode): boolean {
+  return !!(node.children && node.children.length > 0);
+}
+
+/**
+ * Check if node is a command (has tool) or template (has queryTemplate)
+ */
+export function isCommand(node: CommandTreeNode): boolean {
+  return (!!node.tool || !!node.queryTemplate) && !node.children;
+}
+
+/**
+ * Check if node is a template (has queryTemplate but no tool)
+ */
+export function isTemplate(node: CommandTreeNode): boolean {
+  return !!node.queryTemplate && !node.tool && !node.children;
+}
+
+/**
+ * Navigate to a path (uses current tab)
+ */
+export function navigateTo(path: string[], tab?: TabType) {
+  const activeTab = tab ?? get(currentTab);
+  const tree = getTreeForTab(activeTab);
+  const breadcrumbs: { segment: string; name: string; nameVi: string }[] = [];
+  let current: CommandTreeNode[] = tree;
+
+  for (const segment of path) {
+    const node = current.find(n => n.segment === segment);
+    if (node) {
+      breadcrumbs.push({ segment: node.segment, name: node.name, nameVi: node.nameVi });
+      current = node.children || [];
+    }
+  }
+
+  navState.set({ currentPath: path, breadcrumbs });
+}
+
+/**
+ * Switch tab and reset navigation
+ */
+export function switchTab(tab: TabType) {
+  currentTab.set(tab);
+  navState.set({ currentPath: [], breadcrumbs: [] });
+}
+
+/**
+ * Navigate up one level
+ */
+export function navigateUp() {
+  const state = get(navState);
+  if (state.currentPath.length > 0) {
+    navigateTo(state.currentPath.slice(0, -1));
+  }
+}
+
+/**
+ * Navigate to root
+ */
+export function navigateToRoot() {
+  navState.set({ currentPath: [], breadcrumbs: [] });
+}
+
+/**
+ * Parse query to extract path segments
+ * "/budget/boq" → ["budget", "boq"]
+ */
+export function parseQueryPath(query: string): string[] {
+  return query
+    .replace(/^\/+/, '')
+    .split('/')
+    .filter(s => s.length > 0);
+}
+
+// ============================================================
+// DATA CONTEXT (For ContextSelector)
+// ============================================================
+
+export type DataSourceType = 'oracle' | 'postgres' | 'ragflow' | 'openproject';
+
+export const dataContext = writable<{
+  source: DataSourceType;
+  schema?: string;
+  collection?: string;
+}>({
+  source: 'oracle'
+});
+
+// Context metadata (for Chat.svelte)
+export const contextMetadata = writable<Record<string, any>>({});

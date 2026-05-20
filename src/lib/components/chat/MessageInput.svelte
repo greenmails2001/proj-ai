@@ -56,6 +56,7 @@
 	import PastedTextBadge from './MessageInput/PastedTextBadge.svelte';
 	import TemplateGallery from './TemplateGallery.svelte';
 	import ProjectSelector from '../common/ProjectSelector.svelte';
+	import ContextSelector from './MessageInput/ContextSelector.svelte';
 
 	import RichTextInput from '../common/RichTextInput.svelte';
 	import Tooltip from '../common/Tooltip.svelte';
@@ -83,8 +84,13 @@
 	import CommandSuggestionList from './MessageInput/CommandSuggestionList.svelte';
 	import Knobs from '../icons/Knobs.svelte';
 	import ValvesModal from '../workspace/common/ValvesModal.svelte';
+	import SessionFeedback from './MessageInput/SessionFeedback.svelte';
 
 	const i18n = getContext('i18n');
+
+	// Session feedback state
+	let showSessionFeedback = true;
+	let sessionFeedbackId = `session-${Date.now()}`;
 
 	export let onChange: Function = () => {};
 	export let createMessagePair: Function;
@@ -822,11 +828,19 @@
 				char: '/',
 				render: getSuggestionRenderer(CommandSuggestionList, {
 					i18n,
-					onSelect: (e) => {
+					onSelect: async (e) => {
 						const { type, data } = e;
 
 						if (type === 'model') {
 							atSelectedModel = data;
+						}
+
+						// Handle local commands (e.g., /excelai) - auto-submit
+						if (type === 'hbcai-local-command') {
+							await tick();
+							// Dispatch submit event with the command text
+							dispatch('submit', data.query);
+							return;
 						}
 
 						document.getElementById('chat-input')?.focus();
@@ -1059,6 +1073,22 @@
 								dispatch('submit', prompt);
 							}}
 						>
+							<!-- Context Selector: Oracle ERP / OpenProject / Auto -->
+							<ContextSelector />
+
+							<!-- Session Feedback: How is HBC AI doing? -->
+							<SessionFeedback
+								visible={showSessionFeedback}
+								sessionId={sessionFeedbackId}
+								on:submit={(e) => {
+									console.log('Session feedback:', e.detail);
+									// TODO: Send to backend API for analytics
+								}}
+								on:dismiss={() => {
+									showSessionFeedback = false;
+								}}
+							/>
+
 							<div
 								id="message-input-container"
 								class="flex-1 flex flex-col relative w-full shadow-lg rounded-3xl border {$temporaryChatEnabled
@@ -1489,21 +1519,27 @@
 											</div>
 										</InputMenu>
 
+										<!-- HbcAI Project Selector - DISABLED (uncomment to enable)
 										<div
 											class="flex self-center w-[1px] h-4 mx-1 bg-gray-200/50 dark:bg-gray-800/50"
 										/>
-
-										<!-- HbcAI Project Selector (compact mode) -->
 										<ProjectSelector compact={true} />
+									-->
 
-										<!-- HbcAI Template Gallery button -->
-										<Tooltip content="📋 Template Gallery (120+)" placement="top">
+										<!-- HbcAI Command Menu button -->
+										<Tooltip content="🤖 Lệnh HbcAI (120+) - Nhấn / để gõ" placement="top">
 											<button
 												type="button"
 												class="bg-transparent hover:bg-gray-100 text-gray-700 dark:text-white dark:hover:bg-gray-800 rounded-full size-8 flex justify-center items-center outline-hidden focus:outline-hidden"
-												on:click={() => (showTemplateGallery = true)}
+												on:click={async () => {
+													// Insert "/" to trigger command suggestions
+													prompt = '/';
+													await tick();
+													const chatInput = document.getElementById('chat-input');
+													chatInput?.focus();
+												}}
 											>
-												<span class="text-lg">📋</span>
+												<span class="text-lg">🤖</span>
 											</button>
 										</Tooltip>
 

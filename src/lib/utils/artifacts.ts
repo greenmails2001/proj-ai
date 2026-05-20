@@ -25,7 +25,13 @@ export interface ArtifactAttributes {
 		| 'application/vnd.chart'
 		| 'application/vnd.code'
 		| 'application/json'
-		| 'application/vnd.bpmn+xml';
+		| 'application/vnd.bpmn+xml'
+		// New document types for LangGraph integration
+		| 'application/pdf'
+		| 'application/vnd.docx'
+		| 'application/vnd.xlsx'
+		| 'image/png'
+		| 'image/jpeg';
 	title: string;
 	language?: string;
 }
@@ -292,6 +298,17 @@ function getFileExtension(type: ArtifactAttributes['type']): string {
 			return 'jsx';
 		case 'application/vnd.code':
 			return 'txt';
+		// New document types
+		case 'application/pdf':
+			return 'pdf';
+		case 'application/vnd.docx':
+			return 'docx';
+		case 'application/vnd.xlsx':
+			return 'xlsx';
+		case 'image/png':
+			return 'png';
+		case 'image/jpeg':
+			return 'jpg';
 		default:
 			return 'txt';
 	}
@@ -321,6 +338,17 @@ function getMimeType(type: ArtifactAttributes['type']): string {
 		case 'application/vnd.react':
 		case 'application/vnd.code':
 			return 'text/plain';
+		// New document types
+		case 'application/pdf':
+			return 'application/pdf';
+		case 'application/vnd.docx':
+			return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+		case 'application/vnd.xlsx':
+			return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+		case 'image/png':
+			return 'image/png';
+		case 'image/jpeg':
+			return 'image/jpeg';
 		default:
 			return 'text/plain';
 	}
@@ -353,6 +381,52 @@ export function isValidArtifactType(type: string): type is ArtifactAttributes['t
 		'application/vnd.chart',
 		'application/vnd.code',
 		'application/json',
-		'application/vnd.bpmn+xml'
+		'application/vnd.bpmn+xml',
+		// New document types for LangGraph integration
+		'application/pdf',
+		'application/vnd.docx',
+		'application/vnd.xlsx',
+		'image/png',
+		'image/jpeg'
+	].includes(type);
+}
+
+/**
+ * Convert base64 content to Blob URL
+ * Used for binary artifacts (PDF, DOCX, XLSX, images)
+ *
+ * @param base64Content - Base64 encoded content (with or without data URI prefix)
+ * @param mimeType - MIME type for the blob
+ * @returns Blob URL that can be used in viewers
+ */
+export function base64ToBlobUrl(base64Content: string, mimeType: string): string {
+	// Remove data URI prefix if present
+	const base64Data = base64Content.includes(',')
+		? base64Content.split(',')[1]
+		: base64Content;
+
+	// Decode base64 to binary
+	const byteCharacters = atob(base64Data);
+	const byteNumbers = new Array(byteCharacters.length);
+	for (let i = 0; i < byteCharacters.length; i++) {
+		byteNumbers[i] = byteCharacters.charCodeAt(i);
+	}
+	const byteArray = new Uint8Array(byteNumbers);
+
+	// Create blob and URL
+	const blob = new Blob([byteArray], { type: mimeType });
+	return URL.createObjectURL(blob);
+}
+
+/**
+ * Check if artifact type is a binary document type
+ */
+export function isBinaryArtifactType(type: string): boolean {
+	return [
+		'application/pdf',
+		'application/vnd.docx',
+		'application/vnd.xlsx',
+		'image/png',
+		'image/jpeg'
 	].includes(type);
 }

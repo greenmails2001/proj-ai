@@ -20,6 +20,7 @@ from open_webui.models.auths import (
 from open_webui.models.users import Users, UpdateProfileForm
 from open_webui.models.groups import Groups
 from open_webui.models.oauth_sessions import OAuthSessions
+# Note: aiaccess_ldap_sync is imported lazily inside try blocks to avoid startup issues
 
 from open_webui.constants import ERROR_MESSAGES, WEBHOOK_MESSAGES
 from open_webui.env import (
@@ -30,6 +31,7 @@ from open_webui.env import (
     WEBUI_AUTH_COOKIE_SAME_SITE,
     WEBUI_AUTH_COOKIE_SECURE,
     WEBUI_AUTH_SIGNOUT_REDIRECT_URL,
+    SSO_COOKIE_DOMAIN,
     ENABLE_INITIAL_ADMIN_SIGNUP,
     SRC_LOG_LEVELS,
 )
@@ -113,6 +115,7 @@ async def get_session_user(
             httponly=True,  # Ensures the cookie is not accessible via JavaScript
             samesite=WEBUI_AUTH_COOKIE_SAME_SITE,
             secure=WEBUI_AUTH_COOKIE_SECURE,
+            **({"domain": SSO_COOKIE_DOMAIN} if SSO_COOKIE_DOMAIN else {}),
         )
 
     user_permissions = get_permissions(
@@ -379,6 +382,14 @@ async def ldap_auth(request: Request, response: Response, form_data: LdapForm):
                             500, detail=ERROR_MESSAGES.CREATE_USER_ERROR
                         )
 
+                    # Assign default AIAccess role to new LDAP user
+                    try:
+                        from open_webui.utils.aiaccess_ldap_sync import assign_default_role_to_user
+                        assign_default_role_to_user(user.id, created_by="ldap_auth")
+                        log.info(f"Assigned default AIAccess role to new LDAP user {user.id}")
+                    except Exception as e:
+                        log.error(f"Failed to assign default AIAccess role: {e}")
+
                 except HTTPException:
                     raise
                 except Exception as err:
@@ -435,6 +446,23 @@ async def ldap_auth(request: Request, response: Response, form_data: LdapForm):
                         )
                     except Exception as e:
                         log.error(f"Failed to sync groups for user {user.id}: {e}")
+
+                    # Sync LDAP groups to AIAccess roles
+                    try:
+                        aiaccess_result = sync_ldap_user_permissions(
+                            user_id=user.id,
+                            ldap_group_dns=group_dns if isinstance(group_dns, list) else [],
+                            is_new_user=False,
+                            created_by="ldap_auth"
+                        )
+                        if aiaccess_result["success"]:
+                            log.info(
+                                f"AIAccess role sync for user {user.id}: "
+                                f"added={aiaccess_result['added']}, "
+                                f"removed={aiaccess_result['removed']}"
+                            )
+                    except Exception as e:
+                        log.error(f"Failed to sync AIAccess roles for user {user.id}: {e}")
 
                 return {
                     "token": token,
@@ -682,7 +710,7 @@ async def signup(request: Request, response: Response, form_data: SignupForm):
 
 @router.get("/signout")
 async def signout(request: Request, response: Response):
-    response.delete_cookie("token")
+    response.delete_cookie("token", **({"domain": SSO_COOKIE_DOMAIN} if SSO_COOKIE_DOMAIN else {}))
     response.delete_cookie("oui-session")
     response.delete_cookie("oauth_id_token")
 

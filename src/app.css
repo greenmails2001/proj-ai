@@ -1,6 +1,7 @@
 @import "./tailwind.css";
 @import "./lib/styles/themes/default.css";
 @import "./lib/styles/themes/claude.css";
+@import "./lib/styles/themes/n9.css";
 
 @font-face {
 	font-family: 'Inter';

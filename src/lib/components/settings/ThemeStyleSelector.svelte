@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { themeStyle } from '$lib/stores';
+	import { themeStyle, settings } from '$lib/stores';
+	import { updateUserSettings } from '$lib/apis/users';
 
 	let currentTheme = 'default';
+	let isSaving = false;
 
 	const themeOptions = [
 		{
@@ -26,37 +28,84 @@
 				text: '#1A1818',
 				accent: '#D97706'
 			}
+		},
+		{
+			value: 'n9',
+			label: 'N9',
+			description: 'Notion-style minimal (cool gray)',
+			color: '#37352F',
+			preview: {
+				bg: '#F7F6F3',
+				text: '#37352F',
+				accent: '#2F3437'
+			}
 		}
 	];
 
 	onMount(() => {
-		// Load current theme from localStorage
-		currentTheme = localStorage.getItem('themeStyle') || 'default';
+		// Priority: Backend settings > localStorage > default
+		// Check if backend settings has themeStyle
+		const backendTheme = $settings?.themeStyle;
+		const localTheme = localStorage.getItem('themeStyle');
+
+		if (backendTheme) {
+			currentTheme = backendTheme;
+			// Sync to localStorage for faster load next time
+			localStorage.setItem('themeStyle', backendTheme);
+		} else if (localTheme) {
+			currentTheme = localTheme;
+		} else {
+			currentTheme = 'default';
+		}
+
 		themeStyle.set(currentTheme);
 
 		// Apply theme to body (in case it was removed during page load)
-		document.body.classList.remove('theme-default', 'theme-claude');
+		document.body.classList.remove('theme-default', 'theme-claude', 'theme-n9');
 		document.body.classList.add(`theme-${currentTheme}`);
-		console.log('[ThemeStyleSelector] Applied theme on mount:', currentTheme);
+		console.log('[ThemeStyleSelector] Applied theme on mount:', currentTheme, '(backend:', backendTheme, ', local:', localTheme, ')');
 	});
 
-	function selectTheme(value: string) {
+	async function selectTheme(value: string) {
 		currentTheme = value;
 		themeStyle.set(value);
 		localStorage.setItem('themeStyle', value);
 
 		// Apply theme immediately
-		document.body.classList.remove('theme-default', 'theme-claude');
+		document.body.classList.remove('theme-default', 'theme-claude', 'theme-n9');
 		document.body.classList.add(`theme-${value}`);
 
-		// No reload needed - CSS already loaded
+		// Sync to backend for cross-device persistence
+		if (localStorage.token) {
+			isSaving = true;
+			try {
+				// Merge themeStyle into existing settings
+				const updatedSettings = { ...$settings, themeStyle: value };
+				await settings.set(updatedSettings);
+				await updateUserSettings(localStorage.token, { ui: updatedSettings });
+				console.log('[ThemeStyleSelector] Theme synced to backend:', value);
+			} catch (err) {
+				console.error('[ThemeStyleSelector] Failed to sync theme to backend:', err);
+				// Theme still works locally even if backend sync fails
+			} finally {
+				isSaving = false;
+			}
+		}
 	}
 </script>
 
 <div class="theme-style-selector">
 	<div class="section-header">
-		<h3>Theme Style</h3>
-		<p class="description">Choose your preferred color palette and styling</p>
+		<div class="header-row">
+			<h3>Theme Style</h3>
+			{#if isSaving}
+				<span class="sync-indicator">
+					<span class="sync-spinner"></span>
+					Syncing...
+				</span>
+			{/if}
+		</div>
+		<p class="description">Choose your preferred color palette and styling (syncs across devices)</p>
 	</div>
 
 	<div class="theme-options">
@@ -105,17 +154,44 @@
 		margin-bottom: 20px;
 	}
 
+	.header-row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+
 	.section-header h3 {
 		font-size: 1rem;
 		font-weight: 600;
 		color: var(--color-text-primary, #18181b);
-		margin: 0 0 4px 0;
+		margin: 0;
+	}
+
+	.sync-indicator {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 0.75rem;
+		color: var(--color-text-tertiary, #71717a);
+	}
+
+	.sync-spinner {
+		width: 12px;
+		height: 12px;
+		border: 2px solid var(--color-border-light, #e4e4e7);
+		border-top-color: var(--color-accent-primary, #1A1818);
+		border-radius: 50%;
+		animation: spin 0.8s linear infinite;
+	}
+
+	@keyframes spin {
+		to { transform: rotate(360deg); }
 	}
 
 	.section-header .description {
 		font-size: 0.875rem;
 		color: var(--color-text-tertiary, #71717a);
-		margin: 0;
+		margin: 4px 0 0 0;
 	}
 
 	.theme-options {
@@ -192,7 +268,8 @@
 		border-radius: 4px;
 	}
 
-	.theme-claude .active-badge {
+	.theme-claude .active-badge,
+	.theme-n9 .active-badge {
 		background: #D97706;
 	}
 

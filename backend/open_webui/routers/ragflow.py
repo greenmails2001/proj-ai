@@ -144,6 +144,8 @@ class DatasetResponse(BaseModel):
     chunk_num: int = 0
     document_num: int = 0
     created_at: Optional[str] = None
+    embedding_model: str = ""
+    chunk_method: str = ""
     # Progress tracking fields
     upload_progress: float = 0.0  # % of documents uploaded (not UNSTART)
     chunk_progress: float = 0.0  # Average chunk progress across all documents
@@ -662,16 +664,18 @@ async def get_datasets(user=Depends(get_verified_user)):
                 ) if total_docs > 0 else 0.0
 
                 # Total tokens: Sum across all documents
-                total_tokens = sum(d.get("token_num", 0) for d in docs)
+                total_tokens = sum(d.get("token_count", d.get("token_num", 0)) for d in docs)
 
             result.append(
                 DatasetResponse(
                     id=dataset_id,
                     name=ds.get("name", ""),
                     description=ds.get("description", ""),
-                    chunk_num=ds.get("chunk_num", 0),
-                    document_num=ds.get("document_num", 0),
+                    chunk_num=ds.get("chunk_num", ds.get("chunk_count", 0)),
+                    document_num=ds.get("document_num", ds.get("document_count", 0)),
                     created_at=None,  # RAGFlow doesn't return this
+                    embedding_model=ds.get("embedding_model", ""),
+                    chunk_method=ds.get("chunk_method", ""),
                     upload_progress=upload_progress,
                     chunk_progress=chunk_progress,
                     total_tokens=total_tokens,
@@ -879,6 +883,225 @@ async def health_check(user=Depends(get_verified_user)):
     except Exception as e:
         log.error(f"Health check failed: {e}")
         return {"status": "error", "ragflow_url": RAGFLOW_API_URL, "error": str(e)}
+
+
+############################
+# Embedding Model Management
+############################
+
+
+# Built-in embedding models available in RAGFlow
+BUILTIN_EMBEDDING_MODELS = [
+    {"name": "BAAI/bge-large-zh-v1.5", "type": "built-in", "dimension": 1024, "description": "Chinese & English, 1024-dim"},
+    {"name": "BAAI/bge-base-en-v1.5", "type": "built-in", "dimension": 768, "description": "English only, 768-dim"},
+    {"name": "BAAI/bge-large-en-v1.5", "type": "built-in", "dimension": 1024, "description": "English only, 1024-dim"},
+    {"name": "BAAI/bge-small-zh-v1.5", "type": "built-in", "dimension": 512, "description": "Chinese & English, 512-dim (lightweight)"},
+    {"name": "maidalun1020/bce-embedding-base_v1", "type": "built-in", "dimension": 768, "description": "Bilingual, 768-dim"},
+]
+
+
+class EmbeddingModelInfo(BaseModel):
+    name: str
+    type: str = "built-in"  # built-in, tei, custom
+    dimension: Optional[int] = None
+    description: Optional[str] = None
+
+
+class UpdateDatasetEmbeddingRequest(BaseModel):
+    embedding_model: str
+    reparse: bool = True
+
+
+class RAGFlowEmbeddingConfig(BaseModel):
+    default_embedding_model: str = "BAAI/bge-large-zh-v1.5"
+    custom_models: List[dict] = []
+    tei_endpoint: Optional[str] = None
+    tei_models: List[dict] = []
+
+
+@router.get("/embedding-models", response_model=List[EmbeddingModelInfo])
+async def get_embedding_models(user=Depends(get_verified_user)):
+    """
+    List available embedding models: built-in + TEI + custom from DB.
+    """
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    models = [EmbeddingModelInfo(**m) for m in BUILTIN_EMBEDDING_MODELS]
+
+    # Load custom models and TEI models from DB config
+    db = None
+    try:
+        db = get_db_session()
+        row = db.execute(text(
+            "SELECT data FROM ragflow_embedding_config ORDER BY id LIMIT 1"
+        )).fetchone()
+
+        if row and row.data:
+            config_data = row.data if isinstance(row.data, dict) else json.loads(row.data)
+
+            # Add TEI models
+            tei_endpoint = config_data.get("tei_endpoint")
+            for tm in config_data.get("tei_models", []):
+                models.append(EmbeddingModelInfo(
+                    name=tm.get("name", ""),
+                    type="tei",
+                    dimension=tm.get("dimension"),
+                    description=f"TEI @ {tei_endpoint}" if tei_endpoint else "TEI model",
+                ))
+
+            # Add custom models
+            for cm in config_data.get("custom_models", []):
+                models.append(EmbeddingModelInfo(
+                    name=cm.get("name", ""),
+                    type="custom",
+                    dimension=cm.get("dimension"),
+                    description=cm.get("description", "Custom model"),
+                ))
+    except Exception as e:
+        log.warning(f"Failed to load embedding config from DB: {e}")
+    finally:
+        if db:
+            db.close()
+
+    return models
+
+
+@router.put("/datasets/{dataset_id}/embedding-model")
+async def update_dataset_embedding_model(
+    dataset_id: str,
+    request_body: UpdateDatasetEmbeddingRequest,
+    user=Depends(get_verified_user),
+):
+    """
+    Change embedding model for a dataset.
+    Optionally triggers re-parsing of all documents (required when model changes).
+    """
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    client = RAGFlowClient()
+    try:
+        # Step 1: Update dataset embedding model via RAGFlow API
+        update_response = await client.client.put(
+            f"/api/v1/datasets/{dataset_id}",
+            json={"embedding_model": request_body.embedding_model},
+        )
+        update_result = update_response.json()
+
+        if update_result.get("code") != 0:
+            raise HTTPException(
+                status_code=400,
+                detail=update_result.get("message", "Failed to update embedding model"),
+            )
+
+        reparse_result = None
+
+        # Step 2: If reparse requested, get doc IDs and trigger re-parsing
+        if request_body.reparse:
+            docs = await client.get_documents(dataset_id)
+            if docs:
+                doc_ids = [d.get("id") for d in docs if d.get("id")]
+                if doc_ids:
+                    parse_response = await client.client.post(
+                        f"/api/v1/datasets/{dataset_id}/chunks",
+                        json={"document_ids": doc_ids},
+                    )
+                    reparse_result = parse_response.json()
+
+        return {
+            "success": True,
+            "dataset_id": dataset_id,
+            "embedding_model": request_body.embedding_model,
+            "reparse_triggered": request_body.reparse,
+            "reparse_result": reparse_result,
+            "documents_affected": len(docs) if request_body.reparse and docs else 0,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        log.error(f"Failed to update embedding model: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        await client.close()
+
+
+@router.get("/embedding-config")
+async def get_embedding_config(user=Depends(get_verified_user)):
+    """
+    Read embedding config from PostgreSQL.
+    """
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    db = None
+    try:
+        db = get_db_session()
+        row = db.execute(text(
+            "SELECT data FROM ragflow_embedding_config ORDER BY id LIMIT 1"
+        )).fetchone()
+
+        if row and row.data:
+            config_data = row.data if isinstance(row.data, dict) else json.loads(row.data)
+            return config_data
+
+        # Return defaults if no config exists
+        return {
+            "default_embedding_model": "BAAI/bge-large-zh-v1.5",
+            "custom_models": [],
+            "tei_endpoint": None,
+            "tei_models": [],
+        }
+    except Exception as e:
+        log.error(f"Failed to read embedding config: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        if db:
+            db.close()
+
+
+@router.post("/embedding-config")
+async def save_embedding_config(
+    config: RAGFlowEmbeddingConfig,
+    user=Depends(get_verified_user),
+):
+    """
+    Save embedding config to PostgreSQL (admin only).
+    Upserts the single config row.
+    """
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    db = None
+    try:
+        db = get_db_session()
+        config_json = json.dumps(config.model_dump())
+
+        # Check if row exists
+        existing = db.execute(text(
+            "SELECT id FROM ragflow_embedding_config ORDER BY id LIMIT 1"
+        )).fetchone()
+
+        if existing:
+            db.execute(text("""
+                UPDATE ragflow_embedding_config
+                SET data = CAST(:data AS jsonb), updated_at = CURRENT_TIMESTAMP
+                WHERE id = :id
+            """), {"data": config_json, "id": existing.id})
+        else:
+            db.execute(text("""
+                INSERT INTO ragflow_embedding_config (data) VALUES (CAST(:data AS jsonb))
+            """), {"data": config_json})
+
+        db.commit()
+
+        return {"success": True, "message": "Embedding config saved"}
+    except Exception as e:
+        log.error(f"Failed to save embedding config: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        if db:
+            db.close()
 
 
 ############################

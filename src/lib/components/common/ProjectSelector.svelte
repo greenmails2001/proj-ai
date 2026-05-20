@@ -100,14 +100,14 @@
 		>
 			<Tooltip content={$selectedProject ? $selectedProject.name : 'Chọn dự án'} placement="top">
 				<Select.Trigger
-					class="flex items-center gap-1.5 px-2 py-1 rounded-lg text-sm
+					class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm
 						bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700
 						text-gray-700 dark:text-gray-300 transition-colors"
 					aria-label="Chọn dự án"
 				>
 					<span class="text-base">🏗️</span>
 					{#if $selectedProject}
-						<span class="max-w-20 truncate font-medium">{$selectedProject.name}</span>
+						<span class="max-w-40 truncate font-medium">{$selectedProject.name}</span>
 					{:else}
 						<span class="text-gray-500">Dự án</span>
 					{/if}
@@ -116,12 +116,12 @@
 			</Tooltip>
 
 			<Select.Content
-				class="w-72 rounded-lg bg-white dark:bg-gray-900 shadow-lg border border-gray-200 dark:border-gray-700 z-50"
+				class="w-[400px] rounded-xl bg-white dark:bg-gray-900 shadow-xl border border-gray-200 dark:border-gray-700 z-50"
 				transition={flyAndScale}
 				sideOffset={4}
 			>
 				<!-- Search -->
-				<div class="flex items-center gap-2 px-3 py-2 border-b border-gray-200 dark:border-gray-700">
+				<div class="flex items-center gap-2 px-3 py-2.5 border-b border-gray-200 dark:border-gray-700">
 					<Search className="size-4 text-gray-400" strokeWidth="2" />
 					<input
 						bind:value={searchValue}
@@ -131,7 +131,7 @@
 				</div>
 
 				<!-- Project list -->
-				<div class="max-h-60 overflow-y-auto p-1">
+				<div class="max-h-[350px] overflow-y-auto scrollbar-thin p-1.5">
 					{#if loading}
 						<div class="flex items-center justify-center py-4">
 							<Spinner className="size-4" />
@@ -167,25 +167,30 @@
 
 						{#each items as item}
 							<Select.Item
-								class="flex items-center gap-2 px-3 py-2 text-sm rounded-lg cursor-pointer
+								class="flex items-start gap-3 px-3 py-2.5 text-sm rounded-lg cursor-pointer
 									hover:bg-gray-100 dark:hover:bg-gray-800
-									data-highlighted:bg-gray-100 dark:data-highlighted:bg-gray-800"
+									data-highlighted:bg-blue-50 dark:data-highlighted:bg-blue-900/30"
 								value={item.value}
 								label={item.label}
 							>
-								<span class="text-base">📁</span>
+								<span class="text-lg mt-0.5">📁</span>
 								<div class="flex-1 min-w-0">
-									<div class="font-medium text-gray-900 dark:text-white truncate">
+									<div class="font-semibold text-gray-900 dark:text-white">
 										{item.label}
 									</div>
+									{#if item.project.description}
+										<div class="text-xs text-gray-600 dark:text-gray-400 mt-0.5 line-clamp-2">
+											{item.project.description}
+										</div>
+									{/if}
 									{#if item.project.identifier}
-										<div class="text-xs text-gray-500 truncate">
-											{item.project.identifier}
+										<div class="text-xs text-gray-400 font-mono mt-0.5">
+											#{item.project.identifier}
 										</div>
 									{/if}
 								</div>
 								{#if selectedValue === item.value}
-									<Check className="size-4 text-blue-500" />
+									<Check className="size-4 text-blue-500 flex-shrink-0 mt-1" />
 								{/if}
 							</Select.Item>
 						{/each}

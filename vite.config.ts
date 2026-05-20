@@ -69,18 +69,28 @@ export default defineConfig({
 		cors: true,
 		proxy: {
 			'/api': {
-				target: 'http://open-webui:9090',  // Internal container port
+				target: 'http://localhost:9090',  // Backend runs in same container
 				changeOrigin: true,
 				secure: false,
 				rewrite: (path) => path  // Giữ nguyên path
 			},
+			'/ollama': {
+				target: 'http://localhost:9090',
+				changeOrigin: true,
+				secure: false
+			},
+			'/openai': {
+				target: 'http://localhost:9090',
+				changeOrigin: true,
+				secure: false
+			},
 			'/static': {
-				target: 'http://open-webui:9090',
+				target: 'http://localhost:9090',
 				changeOrigin: true,
 				secure: false
 			},
 			'/ws': {
-				target: 'ws://open-webui:9090',
+				target: 'ws://localhost:9090',
 				ws: true
 			}
 		}

@@ -122,7 +122,11 @@ async def generate_direct_chat_completion(
 
                             yield f"data: {json.dumps(data)}\n\n"
                         elif isinstance(data, str):
-                            if "data:" in data:
+                            if data.startswith("event:"):
+                                # Forward SSE event type lines as-is (no "data:" wrapper)
+                                # so middleware can parse "event: progress" etc.
+                                yield f"{data}\n"
+                            elif "data:" in data:
                                 yield f"{data}\n\n"
                             else:
                                 yield f"data: {data}\n\n"
