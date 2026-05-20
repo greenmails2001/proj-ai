@@ -20,8 +20,6 @@
 	import Documents from './Settings/Documents.svelte';
 	import WebSearch from './Settings/WebSearch.svelte';
 
-	import ChartBar from '../icons/ChartBar.svelte';
-	import DocumentChartBar from '../icons/DocumentChartBar.svelte';
 	import Evaluations from './Settings/Evaluations.svelte';
 	import CodeExecution from './Settings/CodeExecution.svelte';
 	import Tools from './Settings/Tools.svelte';
@@ -77,6 +75,207 @@
 		}
 	};
 
+	let search = '';
+	let searchDebounceTimeout;
+	let filteredSettings = [];
+
+	const allSettings = [
+		{
+			id: 'general',
+			title: 'General',
+			route: '/admin/settings/general',
+			keywords: [
+				'general',
+				'admin',
+				'settings',
+				'version',
+				'update',
+				'language',
+				'theme',
+				'data',
+				'users',
+				'roles',
+				'ldap',
+				'authentication',
+				'reverse proxy',
+				'webhook',
+				'community',
+				'channels'
+			]
+		},
+		{
+			id: 'connections',
+			title: 'Connections',
+			route: '/admin/settings/connections',
+			keywords: [
+				'connections',
+				'ollama',
+				'openai',
+				'api',
+				'base url',
+				'direct connections',
+				'proxy',
+				'key'
+			]
+		},
+		{
+			id: 'models',
+			title: 'Models',
+			route: '/admin/settings/models',
+			keywords: [
+				'models',
+				'pull',
+				'delete',
+				'create',
+				'edit',
+				'modelfile',
+				'gguf',
+				'import',
+				'export'
+			]
+		},
+		{
+			id: 'evaluations',
+			title: 'Evaluations',
+			route: '/admin/settings/evaluations',
+			keywords: ['evaluations', 'feedback', 'rating', 'arena', 'leaderboard', 'preference']
+		},
+		{
+			id: 'integrations',
+			title: 'Integrations',
+			route: '/admin/settings/integrations',
+			keywords: ['tools', 'integrations', 'plugins', 'extensions', 'functions', 'openapi', 'server']
+		},
+		{
+			id: 'documents',
+			title: 'Documents',
+			route: '/admin/settings/documents',
+			keywords: [
+				'documents',
+				'files',
+				'rag',
+				'knowledge',
+				'upload',
+				'embedding',
+				'vector db',
+				'chunk',
+				'overlap',
+				'splitter',
+				'pdf',
+				'ocr',
+				'tika',
+				'docling',
+				'unstructured'
+			]
+		},
+		{
+			id: 'web',
+			title: 'Web Search',
+			route: '/admin/settings/web',
+			keywords: [
+				'web search',
+				'google',
+				'bing',
+				'duckduckgo',
+				'serp',
+				'searxng',
+				'moojeh',
+				'yacy',
+				'serper',
+				'serply',
+				'tavily',
+				'exa',
+				'perplexity',
+				'firecrawl'
+			]
+		},
+		{
+			id: 'code-execution',
+			title: 'Code Execution',
+			route: '/admin/settings/code-execution',
+			keywords: ['code execution', 'python', 'sandbox', 'compiler', 'jupyter', 'interpreter']
+		},
+		{
+			id: 'interface',
+			title: 'Interface',
+			route: '/admin/settings/interface',
+			keywords: [
+				'interface',
+				'ui',
+				'appearance',
+				'banners',
+				'tasks',
+				'prompt suggestions',
+				'title generation',
+				'tags'
+			]
+		},
+		{
+			id: 'audio',
+			title: 'Audio',
+			route: '/admin/settings/audio',
+			keywords: [
+				'audio',
+				'voice',
+				'speech',
+				'tts',
+				'stt',
+				'whisper',
+				'deepgram',
+				'azure',
+				'openai',
+				'elevenlabs'
+			]
+		},
+		{
+			id: 'images',
+			title: 'Images',
+			route: '/admin/settings/images',
+			keywords: [
+				'images',
+				'generation',
+				'dalle',
+				'stable diffusion',
+				'comfyui',
+				'automatic1111',
+				'gemini'
+			]
+		},
+		{
+			id: 'pipelines',
+			title: 'Pipelines',
+			route: '/admin/settings/pipelines',
+			keywords: ['pipelines', 'workflows', 'filters', 'valves', 'middleware']
+		},
+		{
+			id: 'db',
+			title: 'Database',
+			route: '/admin/settings/db',
+			keywords: ['database', 'export', 'import', 'backup', 'chats', 'users']
+		}
+	];
+
+	const setFilteredSettings = () => {
+		filteredSettings = allSettings.filter((tab) => {
+			const searchTerm = search.toLowerCase().trim();
+			return (
+				search === '' ||
+				tab.title.toLowerCase().includes(searchTerm) ||
+				tab.keywords.some((keyword) => keyword.includes(searchTerm))
+			);
+		});
+	};
+
+	const searchDebounceHandler = () => {
+		if (searchDebounceTimeout) {
+			clearTimeout(searchDebounceTimeout);
+		}
+
+		searchDebounceTimeout = setTimeout(() => {
+			setFilteredSettings();
+		}, 100);
+	};
+
 	onMount(() => {
 		const containerElement = document.getElementById('admin-settings-tabs-container');
 
@@ -89,6 +288,7 @@
 			});
 		}
 
+		setFilteredSettings();
 		// Scroll to the selected tab on mount
 		scrollToTab(selectedTab);
 	});
@@ -109,22 +309,18 @@
 				goto('/admin/settings/general');
 			}}
 		>
-			<div class=" self-center mr-2">
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					viewBox="0 0 16 16"
-					fill="currentColor"
-					class="w-4 h-4"
-				>
-					<path
-						fill-rule="evenodd"
-						d="M6.955 1.45A.5.5 0 0 1 7.452 1h1.096a.5.5 0 0 1 .497.45l.17 1.699c.484.12.94.312 1.356.562l1.321-1.081a.5.5 0 0 1 .67.033l.774.775a.5.5 0 0 1 .034.67l-1.08 1.32c.25.417.44.873.561 1.357l1.699.17a.5.5 0 0 1 .45.497v1.096a.5.5 0 0 1-.45.497l-1.699.17c-.12.484-.312.94-.562 1.356l1.082 1.322a.5.5 0 0 1-.034.67l-.774.774a.5.5 0 0 1-.67.033l-1.322-1.08c-.416.25-.872.44-1.356.561l-.17 1.699a.5.5 0 0 1-.497.45H7.452a.5.5 0 0 1-.497-.45l-.17-1.699a4.973 4.973 0 0 1-1.356-.562L4.108 13.37a.5.5 0 0 1-.67-.033l-.774-.775a.5.5 0 0 1-.034-.67l1.08-1.32a4.971 4.971 0 0 1-.561-1.357l-1.699-.17A.5.5 0 0 1 1 8.548V7.452a.5.5 0 0 1 .45-.497l1.699-.17c.12-.484.312-.94.562-1.356L2.629 4.107a.5.5 0 0 1 .034-.67l.774-.774a.5.5 0 0 1 .67-.033L5.43 3.71a4.97 4.97 0 0 1 1.356-.561l.17-1.699ZM6 8c0 .538.212 1.026.558 1.385l.057.057a2 2 0 0 0 2.828-2.828l-.058-.056A2 2 0 0 0 6 8Z"
-						clip-rule="evenodd"
-					/>
-				</svg>
+			<div class="self-center rounded-l-xl bg-transparent">
+				<Search className="size-3.5" strokeWidth="1.5" />
 			</div>
-			<div class=" self-center">{$i18n.t('General')}</div>
-		</button>
+			<label class="sr-only" for="search-input-settings-modal">{$i18n.t('Search')}</label>
+			<input
+				class="w-full py-1 text-sm bg-transparent dark:text-gray-300 outline-hidden"
+				bind:value={search}
+				id="search-input-settings-modal"
+				on:input={searchDebounceHandler}
+				placeholder={$i18n.t('Search')}
+			/>
+		</div>
 
 		<button
 			id="connections"
@@ -631,7 +827,7 @@
 	</div>
 
 	<div
-		class="flex-1 mt-3 lg:mt-0 px-[16px] lg:pr-[16px] lg:pl-0 overflow-y-scroll scrollbar-hidden"
+		class="flex-1 mt-3 lg:mt-1 px-[16px] lg:pr-[16px] lg:pl-0 overflow-y-scroll scrollbar-hidden"
 	>
 		{#if selectedTab === 'general'}
 			<General

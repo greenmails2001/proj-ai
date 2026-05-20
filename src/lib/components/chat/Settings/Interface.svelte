@@ -1,15 +1,18 @@
 <script lang="ts">
 	import { config, models, settings, user } from '$lib/stores';
-	import { createEventDispatcher, onMount, getContext } from 'svelte';
+	import { createEventDispatcher, onMount, onDestroy, getContext } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 	import { updateUserInfo } from '$lib/apis/users';
 	import { getUserPosition } from '$lib/utils';
+	import { setTextScale } from '$lib/utils/text-scale';
+
 	import Minus from '$lib/components/icons/Minus.svelte';
 	import Plus from '$lib/components/icons/Plus.svelte';
 	import Switch from '$lib/components/common/Switch.svelte';
 	import ManageFloatingActionButtonsModal from './Interface/ManageFloatingActionButtonsModal.svelte';
 	import ManageImageCompressionModal from './Interface/ManageImageCompressionModal.svelte';
+
 	const dispatch = createEventDispatcher();
 
 	const i18n = getContext('i18n');
@@ -69,6 +72,7 @@
 	let insertFollowUpPrompt = false;
 
 	let regenerateMenu = true;
+	let enableMessageQueue = true;
 
 	let landingPageMode = '';
 	let chatBubble = true;
@@ -79,7 +83,10 @@
 	let temporaryChatByDefault = false;
 	let chatFadeStreamingText = true;
 	let collapseCodeBlocks = false;
+	let renderMarkdownInUserMessages = true;
+	let renderMarkdownInAssistantMessages = true;
 	let expandDetails = false;
+	let renderMarkdownInPreviews = true;
 	let showChatTitleInTab = true;
 
 	let showFloatingActionButtons = true;
@@ -110,6 +117,8 @@
 
 	let showManageFloatingActionButtonsModal = false;
 	let showManageImageCompressionModal = false;
+
+	let textScale = null;
 
 	const toggleLandingPageMode = async () => {
 		landingPageMode = landingPageMode === '' ? 'chat' : '';
@@ -193,6 +202,16 @@
 		saveSettings({ webSearch: webSearch });
 	};
 
+	const setTextScaleHandler = (scale) => {
+		textScale = scale;
+		setTextScale(textScale);
+
+		if (textScale === 1) {
+			textScale = null;
+		}
+		saveSettings({ textScale });
+	};
+
 	onMount(async () => {
 		titleAutoGenerate = $settings?.title?.auto ?? true;
 		autoTags = $settings?.autoTags ?? true;
@@ -237,12 +256,16 @@
 		insertFollowUpPrompt = $settings?.insertFollowUpPrompt ?? false;
 
 		regenerateMenu = $settings?.regenerateMenu ?? true;
+		enableMessageQueue = $settings?.enableMessageQueue ?? true;
 
 		largeTextAsFile = $settings?.largeTextAsFile ?? false;
 		copyFormatted = $settings?.copyFormatted ?? false;
 
 		collapseCodeBlocks = $settings?.collapseCodeBlocks ?? false;
+		renderMarkdownInUserMessages = $settings?.renderMarkdownInUserMessages ?? true;
+		renderMarkdownInAssistantMessages = $settings?.renderMarkdownInAssistantMessages ?? true;
 		expandDetails = $settings?.expandDetails ?? false;
+		renderMarkdownInPreviews = $settings?.renderMarkdownInPreviews ?? true;
 
 		landingPageMode = $settings?.landingPageMode ?? '';
 		chatBubble = $settings?.chatBubble ?? true;
@@ -280,6 +303,8 @@
 
 		backgroundImageUrl = $settings?.backgroundImageUrl ?? null;
 		webSearch = $settings?.webSearch ?? null;
+
+		textScale = $settings?.textScale ?? null;
 	});
 </script>
 
@@ -339,6 +364,86 @@
 	<div class=" space-y-3 overflow-y-scroll max-h-[28rem] md:max-h-full">
 		<div>
 			<h1 class=" mb-2 text-sm font-medium">{$i18n.t('UI')}</h1>
+
+			<div>
+				<div class="py-0.5 flex w-full justify-between">
+					<label id="ui-scale-label" class=" self-center text-xs" for="ui-scale-slider">
+						{$i18n.t('UI Scale')}
+					</label>
+
+					<div class="flex items-center gap-2 p-1">
+						<button
+							class="text-xs"
+							aria-live="polite"
+							type="button"
+							on:click={() => {
+								if (textScale === null) {
+									textScale = 1;
+								} else {
+									textScale = null;
+									setTextScaleHandler(1);
+								}
+							}}
+						>
+							{#if textScale === null}
+								<span>{$i18n.t('Default')}</span>
+							{:else}
+								<span>{textScale}x</span>
+							{/if}
+						</button>
+					</div>
+				</div>
+
+				{#if textScale !== null}
+					<div class=" flex items-center gap-2 px-1 pb-1">
+						<button
+							type="button"
+							class="rounded-lg p-1 transition outline-gray-200 hover:bg-gray-100 dark:outline-gray-700 dark:hover:bg-gray-800"
+							on:click={() => {
+								textScale = Math.max(1, parseFloat((textScale - 0.1).toFixed(2)));
+								setTextScaleHandler(textScale);
+							}}
+							aria-labelledby="ui-scale-label"
+							aria-label={$i18n.t('Decrease UI Scale')}
+						>
+							<Minus className="h-3.5 w-3.5" />
+						</button>
+
+						<div class="flex-1 flex items-center">
+							<input
+								id="ui-scale-slider"
+								class="w-full"
+								type="range"
+								min="1"
+								max="1.5"
+								step={0.01}
+								bind:value={textScale}
+								on:change={() => {
+									setTextScaleHandler(textScale);
+								}}
+								aria-labelledby="ui-scale-label"
+								aria-valuemin="1"
+								aria-valuemax="1.5"
+								aria-valuenow={textScale}
+								aria-valuetext={`${textScale}x`}
+							/>
+						</div>
+
+						<button
+							type="button"
+							class="rounded-lg p-1 transition outline-gray-200 hover:bg-gray-100 dark:outline-gray-700 dark:hover:bg-gray-800"
+							on:click={() => {
+								textScale = Math.min(1.5, parseFloat((textScale + 0.1).toFixed(2)));
+								setTextScaleHandler(textScale);
+							}}
+							aria-labelledby="ui-scale-label"
+							aria-label={$i18n.t('Increase UI Scale')}
+						>
+							<Plus className="h-3.5 w-3.5" />
+						</button>
+					</div>
+				{/if}
+			</div>
 
 			<div>
 				<div class=" py-0.5 flex w-full justify-between">
@@ -517,6 +622,25 @@
 
 			<div>
 				<div class=" py-0.5 flex w-full justify-between">
+					<div id="enable-message-queue-label" class=" self-center text-xs">
+						{$i18n.t('Enable Message Queue')}
+					</div>
+
+					<div class="flex items-center gap-2 p-1">
+						<Switch
+							ariaLabelledbyId="enable-message-queue-label"
+							tooltip={true}
+							bind:state={enableMessageQueue}
+							on:change={() => {
+								saveSettings({ enableMessageQueue });
+							}}
+						/>
+					</div>
+				</div>
+			</div>
+
+			<div>
+				<div class=" py-0.5 flex w-full justify-between">
 					<div id="chat-direction-label" class=" self-center text-xs">
 						{$i18n.t('Chat direction')}
 					</div>
@@ -644,24 +768,26 @@
 				</div>
 			</div>
 
-			<div>
-				<div class=" py-0.5 flex w-full justify-between">
-					<div id="temp-chat-default-label" class=" self-center text-xs">
-						{$i18n.t('Temporary Chat by Default')}
-					</div>
+			{#if $user.role === 'admin' || $user?.permissions?.chat?.temporary}
+				<div>
+					<div class=" py-0.5 flex w-full justify-between">
+						<div id="temp-chat-default-label" class=" self-center text-xs">
+							{$i18n.t('Temporary Chat by Default')}
+						</div>
 
-					<div class="flex items-center gap-2 p-1">
-						<Switch
-							ariaLabelledbyId="temp-chat-default-label"
-							tooltip={true}
-							bind:state={temporaryChatByDefault}
-							on:change={() => {
-								saveSettings({ temporaryChatByDefault });
-							}}
-						/>
+						<div class="flex items-center gap-2 p-1">
+							<Switch
+								ariaLabelledbyId="temp-chat-default-label"
+								tooltip={true}
+								bind:state={temporaryChatByDefault}
+								on:change={() => {
+									saveSettings({ temporaryChatByDefault });
+								}}
+							/>
+						</div>
 					</div>
 				</div>
-			</div>
+			{/if}
 
 			<div>
 				<div class=" py-0.5 flex w-full justify-between">
@@ -676,6 +802,44 @@
 							bind:state={chatFadeStreamingText}
 							on:change={() => {
 								saveSettings({ chatFadeStreamingText });
+							}}
+						/>
+					</div>
+				</div>
+			</div>
+
+			<div>
+				<div class=" py-0.5 flex w-full justify-between">
+					<div id="render-markdown-user-label" class=" self-center text-xs">
+						{$i18n.t('Render Markdown in User Messages')}
+					</div>
+
+					<div class="flex items-center gap-2 p-1">
+						<Switch
+							ariaLabelledbyId="render-markdown-user-label"
+							tooltip={true}
+							bind:state={renderMarkdownInUserMessages}
+							on:change={() => {
+								saveSettings({ renderMarkdownInUserMessages });
+							}}
+						/>
+					</div>
+				</div>
+			</div>
+
+			<div>
+				<div class=" py-0.5 flex w-full justify-between">
+					<div id="render-markdown-assistant-label" class=" self-center text-xs">
+						{$i18n.t('Render Markdown in Assistant Messages')}
+					</div>
+
+					<div class="flex items-center gap-2 p-1">
+						<Switch
+							ariaLabelledbyId="render-markdown-assistant-label"
+							tooltip={true}
+							bind:state={renderMarkdownInAssistantMessages}
+							on:change={() => {
+								saveSettings({ renderMarkdownInAssistantMessages });
 							}}
 						/>
 					</div>
@@ -874,6 +1038,25 @@
 
 			<div>
 				<div class=" py-0.5 flex w-full justify-between">
+					<div id="render-markdown-in-previews-label" class=" self-center text-xs">
+						{$i18n.t('Render Markdown in Previews')}
+					</div>
+
+					<div class="flex items-center gap-2 p-1">
+						<Switch
+							ariaLabelledbyId="render-markdown-in-previews-label"
+							tooltip={true}
+							bind:state={renderMarkdownInPreviews}
+							on:change={() => {
+								saveSettings({ renderMarkdownInPreviews });
+							}}
+						/>
+					</div>
+				</div>
+			</div>
+
+			<div>
+				<div class=" py-0.5 flex w-full justify-between">
 					<div id="keep-followup-prompts-label" class=" self-center text-xs">
 						{$i18n.t('Display Multi-model Responses in Tabs')}
 					</div>
@@ -1026,6 +1209,27 @@
 				</div>
 			</div>
 
+			{#if $config?.features?.enable_autocomplete_generation}
+				<div>
+					<div class=" py-0.5 flex w-full justify-between">
+						<div id="prompt-autocompletion-label" class=" self-center text-xs">
+							{$i18n.t('Prompt Autocompletion')}
+						</div>
+
+						<div class="flex items-center gap-2 p-1">
+							<Switch
+								ariaLabelledbyId="prompt-autocompletion-label"
+								tooltip={true}
+								bind:state={promptAutocomplete}
+								on:change={() => {
+									saveSettings({ promptAutocomplete });
+								}}
+							/>
+						</div>
+					</div>
+				</div>
+			{/if}
+
 			{#if richTextInput}
 				<div>
 					<div class=" py-0.5 flex w-full justify-between">
@@ -1064,27 +1268,6 @@
 						</div>
 					</div>
 				</div>
-
-				{#if $config?.features?.enable_autocomplete_generation}
-					<div>
-						<div class=" py-0.5 flex w-full justify-between">
-							<div id="prompt-autocompletion-label" class=" self-center text-xs">
-								{$i18n.t('Prompt Autocompletion')}
-							</div>
-
-							<div class="flex items-center gap-2 p-1">
-								<Switch
-									ariaLabelledbyId="prompt-autocompletion-label"
-									tooltip={true}
-									bind:state={promptAutocomplete}
-									on:change={() => {
-										saveSettings({ promptAutocomplete });
-									}}
-								/>
-							</div>
-						</div>
-					</div>
-				{/if}
 			{/if}
 
 			<div>

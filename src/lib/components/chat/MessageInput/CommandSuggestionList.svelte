@@ -1,9 +1,4 @@
 <script lang="ts">
-	import { knowledge, prompts } from '$lib/stores';
-
-	import { getPrompts } from '$lib/apis/prompts';
-	import { getKnowledgeBases } from '$lib/apis/knowledge';
-
 	import Prompts from './Commands/Prompts.svelte';
 	import Knowledge from './Commands/Knowledge.svelte';
 	import Models from './Commands/Models.svelte';
@@ -24,25 +19,7 @@
 	export let insertTextHandler = (text) => {};
 
 	let suggestionElement = null;
-	let loading = false;
 	let filteredItems = [];
-
-	const init = async () => {
-		loading = true;
-		await Promise.all([
-			(async () => {
-				prompts.set(await getPrompts(localStorage.token));
-			})(),
-			(async () => {
-				knowledge.set(await getKnowledgeBases(localStorage.token));
-			})()
-		]);
-		loading = false;
-	};
-
-	onMount(() => {
-		init();
-	});
 
 	const onKeyDown = (event: KeyboardEvent) => {
 		if (!['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'].includes(event.key)) return false;
@@ -167,53 +144,78 @@
 					onSelect={(e) => {
 						const { type, data } = e;
 
-						if (type === 'knowledge') {
-							insertTextHandler('');
+					if (type === 'knowledge') {
+						insertTextHandler('');
 
-							onUpload({
-								type: 'file',
-								data: data
-							});
-						} else if (type === 'youtube') {
-							insertTextHandler('');
+						onUpload({
+							type: 'file',
+							data: data
+						});
+					} else if (type === 'web') {
+						insertTextHandler('');
 
-							onUpload({
-								type: 'youtube',
-								data: data
-							});
-						} else if (type === 'web') {
-							insertTextHandler('');
+						onUpload({
+							type: 'web',
+							data: data
+						});
+					}
+				}}
+			/>
+		{:else if char === '@'}
+			<Models
+				bind:this={suggestionElement}
+				{query}
+				bind:filteredItems
+				onSelect={(e) => {
+					const { type, data } = e;
 
-							onUpload({
-								type: 'web',
-								data: data
-							});
-						}
-					}}
-				/>
-			{:else if char === '@'}
-				<Models
-					bind:this={suggestionElement}
-					{query}
-					bind:filteredItems
-					onSelect={(e) => {
-						const { type, data } = e;
+					if (type === 'model') {
+						insertTextHandler('');
 
-						if (type === 'model') {
-							insertTextHandler('');
+						onSelect({
+							type: 'model',
+							data: data
+						});
+					}
+				}}
+			/>
+		{:else if char === '$'}
+			<Skills
+				bind:this={suggestionElement}
+				{query}
+				bind:filteredItems
+				onSelect={(e) => {
+					const { type, data } = e;
 
-							onSelect({
-								type: 'model',
-								data: data
-							});
-						}
-					}}
-				/>
-			{/if}
-		{:else}
-			<div class="py-4 flex flex-col w-full rounded-xl text-gray-700 dark:text-gray-300">
-				<Spinner />
-			</div>
+					if (type === 'skill') {
+						command({
+							id: `${data.id}|${data.name}`,
+							label: data.name
+						});
+
+						onSelect({
+							type: 'skill',
+							data: data
+						});
+					}
+				}}
+			/>
+		{:else if char === ':'}
+			<Emojis
+				bind:this={suggestionElement}
+				{query}
+				bind:filteredItems
+				onSelect={(e) => {
+					const { type, data } = e;
+
+					if (type === 'emoji') {
+						command({
+							id: data.name,
+							label: data.shortCodes[0]
+						});
+					}
+				}}
+			/>
 		{/if}
 	</div>
 </div>

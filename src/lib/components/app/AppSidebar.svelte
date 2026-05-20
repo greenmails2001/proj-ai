@@ -22,6 +22,7 @@
 
 		<Tooltip content="Home" placement="right">
 			<button
+				aria-label="Home"
 				class=" cursor-pointer {selected === 'home' ? 'rounded-2xl' : 'rounded-full'}"
 				on:click={() => {
 					selected = 'home';
@@ -56,6 +57,7 @@
 			</div>
 		{/if}
 		<button
+			aria-label="Chat"
 			class=" cursor-pointer bg-transparent"
 			on:click={() => {
 				selected = '';
@@ -75,4 +77,4 @@
 			<Plus className="size-4" strokeWidth="2" />
 		</button>
 	</div> -->
-</div>
+</nav>

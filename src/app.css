@@ -33,8 +33,33 @@
 	font-display: swap;
 }
 
+/* --app-text-scale is updated via the UI Scale slider (Interface.svelte) */
+:root {
+	--app-text-scale: 1;
+}
+
 html {
 	word-break: break-word;
+	/* font-size scales the entire document via the same UI control */
+	font-size: calc(1rem * var(--app-text-scale, 1));
+}
+
+#sidebar-chat-item {
+	/* sidebar item sizing scales for the chat list entries */
+	min-height: calc(32px * var(--app-text-scale, 1));
+	padding-inline: calc(11px * var(--app-text-scale, 1));
+	padding-block: calc(6px * var(--app-text-scale, 1));
+}
+
+#sidebar-chat-item div[dir='auto'] {
+	/* chat title line height follows the text scale */
+	height: calc(20px * var(--app-text-scale, 1));
+	line-height: calc(20px * var(--app-text-scale, 1));
+}
+
+#sidebar-chat-item input {
+	/* editing state input height is kept in sync */
+	min-height: calc(20px * var(--app-text-scale, 1));
 }
 
 /* ============================================
@@ -178,8 +203,8 @@ li p {
 }
 
 ::-webkit-scrollbar {
-	height: 0.4rem;
-	width: 0.4rem;
+	height: 0.45rem;
+	width: 0.45rem;
 }
 
 ::-webkit-scrollbar-track {
@@ -201,33 +226,55 @@ select {
 	-webkit-appearance: none;
 }
 
+.dark select:not([class*='bg-transparent']) {
+	@apply bg-gray-900 text-gray-300;
+}
+
+.dark select option {
+	@apply bg-gray-850 text-white;
+}
+
 @keyframes shimmer {
 	0% {
-		background-position: 200% 0;
+		background-position: 100% 0;
 	}
 	100% {
-		background-position: -200% 0;
+		background-position: -100% 0;
 	}
 }
 
 .shimmer {
-	background: linear-gradient(90deg, #9a9b9e 25%, #2a2929 50%, #9a9b9e 75%);
+	background: linear-gradient(
+		110deg,
+		#b4b4b4 0%,
+		#b4b4b4 43%,
+		#e8e8e8 50%,
+		#b4b4b4 57%,
+		#b4b4b4 100%
+	);
 	background-size: 200% 100%;
 	background-clip: text;
 	-webkit-background-clip: text;
 	-webkit-text-fill-color: transparent;
-	animation: shimmer 4s linear infinite;
-	color: #818286; /* Fallback color */
+	animation: shimmer 1.5s cubic-bezier(0.7, 0, 1, 0.4) infinite;
+	color: #b4b4b4;
 }
 
 :global(.dark) .shimmer {
-	background: linear-gradient(90deg, #818286 25%, #eae5e5 50%, #818286 75%);
+	background: linear-gradient(
+		110deg,
+		#9a9a9a 0%,
+		#9a9a9a 43%,
+		#5e5e5e 50%,
+		#9a9a9a 57%,
+		#9a9a9a 100%
+	);
 	background-size: 200% 100%;
 	background-clip: text;
 	-webkit-background-clip: text;
 	-webkit-text-fill-color: transparent;
-	animation: shimmer 4s linear infinite;
-	color: #a1a3a7; /* Darker fallback color for dark mode */
+	animation: shimmer 1.5s cubic-bezier(0.7, 0, 1, 0.4) infinite;
+	color: #9a9a9a;
 }
 
 @keyframes smoothFadeIn {
@@ -245,8 +292,32 @@ select {
 	animation: smoothFadeIn 0.2s forwards;
 }
 
+@keyframes fade-in-token {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+.fade-in-token {
+	animation: fade-in-token 100ms ease-out;
+}
+
 .katex-mathml {
 	display: none;
+}
+
+/* Hide leaked Mermaid temp containers if render cleanup misses.
+   Use visibility:hidden (not display:none) so mermaid can still
+   measure the SVG layout before extracting its HTML. */
+body > div[id^='dmermaid-'],
+body > iframe[id^='imermaid-'] {
+	position: fixed !important;
+	visibility: hidden !important;
+	height: 0 !important;
+	overflow: hidden !important;
 }
 
 .scrollbar-hidden:active::-webkit-scrollbar-thumb,
@@ -818,4 +889,8 @@ body {
 .pm-li-drop-outdent {
 	position: relative;
 	z-index: 0;
+}
+
+#note-content-container .ProseMirror {
+	padding-bottom: 2rem; /* space for the bottom toolbar */
 }

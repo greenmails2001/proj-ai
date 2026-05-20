@@ -3,7 +3,6 @@
 	import type { Token } from 'marked';
 
 	import { WEBUI_BASE_URL } from '$lib/constants';
-	import Source from './Source.svelte';
 	import { settings } from '$lib/stores';
 
 	// Import BpmnArtifact from custom components
@@ -11,8 +10,6 @@
 
 	export let id: string;
 	export let token: Token;
-
-	export let onSourceClick: Function = () => {};
 
 	let html: string | null = null;
 
@@ -123,7 +120,12 @@
 				title="Embedded content"
 				frameborder="0"
 				sandbox
-				onload="this.style.height=(this.contentWindow.document.body.scrollHeight+20)+'px';"
+				on:load={(e) => {
+					try {
+						e.currentTarget.style.height =
+							e.currentTarget.contentWindow.document.body.scrollHeight + 20 + 'px';
+					} catch {}
+				}}
 			></iframe>
 		{:else}
 			{token.text}
@@ -160,7 +162,12 @@
 				referrerpolicy="strict-origin-when-cross-origin"
 				allowfullscreen
 				width="100%"
-				onload="this.style.height=(this.contentWindow.document.body.scrollHeight+20)+'px';"
+				on:load={(e) => {
+					try {
+						e.currentTarget.style.height =
+							e.currentTarget.contentWindow.document.body.scrollHeight + 20 + 'px';
+					} catch {}
+				}}
 			></iframe>
 		{/if}
 	{:else if token.text.includes(`<source_id`)}
@@ -182,11 +189,6 @@
 			{token.text}
 		{/if}
 	{:else}
-		{@const br = token.text.match(/<br\s*\/?>/)}
-		{#if br}
-			<br />
-		{:else}
-			{token.text}
-		{/if}
+		{token.text}
 	{/if}
 {/if}

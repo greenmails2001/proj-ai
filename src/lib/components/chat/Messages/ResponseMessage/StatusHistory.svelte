@@ -33,7 +33,7 @@
 		status = history.at(-1);
 	}
 
-	$: if (JSON.stringify(statusHistory) !== JSON.stringify(history)) {
+	$: if (!equal(statusHistory, history)) {
 		history = statusHistory;
 	}
 
