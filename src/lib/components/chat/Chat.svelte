@@ -99,8 +99,6 @@
 		type InterruptResponse
 	} from '$lib/apis/langgraph';
 
-	import { fade } from 'svelte/transition';
-
 	import Banner from '../common/Banner.svelte';
 	import MessageInput from '$lib/components/chat/MessageInput.svelte';
 	import Messages from '$lib/components/chat/Messages.svelte';
@@ -847,7 +845,7 @@
 
 		const showControlsSubscribe = showControls.subscribe(async (value) => {
 			await tick();
-		}
+		});
 
 		if (storageChatInput) {
 			prompt = '';

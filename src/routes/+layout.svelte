@@ -46,9 +46,7 @@
 	import { updated } from '$app/state';
 
 	import { contentComponents } from '$lib/stores/contentComponents';
-	import { executeToolServer, getBackendConfig } from '$lib/apis';
-	import { getSessionUser, userSignOut } from '$lib/apis/auths';
-
+	import i18n from '$lib/i18n';
 	import '../tailwind.css';
 	import '../app.css';
 	import 'tippy.js/dist/tippy.css';
