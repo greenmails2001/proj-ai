@@ -69,10 +69,6 @@
 	import VoiceRecording from './MessageInput/VoiceRecording.svelte';
 
 	import ToolServersModal from './ToolServersModal.svelte';
-	import PastedTextBadge from './MessageInput/PastedTextBadge.svelte';
-	import TemplateGallery from './TemplateGallery.svelte';
-	import ProjectSelector from '../common/ProjectSelector.svelte';
-	import ContextSelector from './MessageInput/ContextSelector.svelte';
 
 	import RichTextInput from '../common/RichTextInput.svelte';
 	import Tooltip from '../common/Tooltip.svelte';
@@ -98,14 +94,18 @@
 	import CommandSuggestionList from './MessageInput/CommandSuggestionList.svelte';
 	import Knobs from '../icons/Knobs.svelte';
 	import ValvesModal from '../workspace/common/ValvesModal.svelte';
+	import Note from '../icons/Note.svelte';
+	import { goto } from '$app/navigation';
+	import InputModal from '../common/InputModal.svelte';
+	import Expand from '../icons/Expand.svelte';
+	import QueuedMessageItem from './MessageInput/QueuedMessageItem.svelte';
+	import TaskList from './Messages/ResponseMessage/TaskList.svelte';
+	import ContextSelector from './MessageInput/ContextSelector.svelte';
 	import SessionFeedback from './MessageInput/SessionFeedback.svelte';
 
 	const i18n = getContext('i18n');
 
-	// Session feedback state
-	let showSessionFeedback = true;
-	let sessionFeedbackId = `session-${Date.now()}`;
-
+	export let onUpload: Function = (e) => {};
 	export let onChange: Function = () => {};
 
 	export let createMessagePair: Function;
@@ -142,6 +142,8 @@
 	export let pendingOAuthTools = [];
 
 	let showTerminalMenu = false;
+	let showSessionFeedback = true;
+	let sessionFeedbackId = `session-${Date.now()}`;
 
 	export let messageQueue: { id: string; prompt: string; files: any[] }[] = [];
 	export let onQueueSendNow: (id: string) => void = () => {};
@@ -420,7 +422,6 @@
 	let suggestions = null;
 
 	let showTools = false;
-	let showTemplateGallery = false;
 
 	let loaded = false;
 	let recording = false;
@@ -970,19 +971,11 @@
 				char: '/',
 				render: getSuggestionRenderer(CommandSuggestionList, {
 					i18n,
-					onSelect: async (e) => {
+					onSelect: (e) => {
 						const { type, data } = e;
 
 						if (type === 'model') {
 							atSelectedModel = data;
-						}
-
-						// Handle local commands (e.g., /excelai) - auto-submit
-						if (type === 'hbcai-local-command') {
-							await tick();
-							// Dispatch submit event with the command text
-							dispatch('submit', data.query);
-							return;
 						}
 
 						document.getElementById('chat-input')?.focus();
@@ -1131,18 +1124,6 @@
 </script>
 
 <ToolServersModal bind:show={showTools} {selectedToolIds} />
-<TemplateGallery
-	bind:show={showTemplateGallery}
-	on:select={(e) => {
-		const { query } = e.detail;
-		if (query) {
-			// Insert query into chat input
-			if (richTextInput) {
-				richTextInput.setContent(query);
-			}
-		}
-	}}
-/>
 
 <InputVariablesModal
 	bind:show={showInputVariablesModal}
@@ -1265,30 +1246,44 @@
 								}
 							}}
 						/>
-					{:else}
-						<form
-							class="w-full flex flex-col gap-1.5"
-							on:submit|preventDefault={() => {
-								// check if selectedModels support image input
-								dispatch('submit', prompt);
+					</div>
+					<form
+						class="w-full flex flex-col gap-1.5 {recording ? 'hidden' : ''}"
+						on:submit|preventDefault={() => {
+							// check if selectedModels support image input
+							dispatch('submit', prompt);
+						}}
+					>
+						<button
+							id="generate-message-pair-button"
+							class="hidden"
+							on:click={() => createMessagePair(prompt)}
+						/>
+
+						<!-- Task list display -->
+						{#if isActive && chatTasks.length > 0}
+							<div class="mx-1">
+								<TaskList tasks={chatTasks} />
+							</div>
+						{/if}
+
+						<!-- Context Selector: Oracle ERP / OpenProject / Auto -->
+						<ContextSelector />
+
+						<!-- Session Feedback: How is HBC AI doing? -->
+						<SessionFeedback
+							visible={showSessionFeedback}
+							sessionId={sessionFeedbackId}
+							on:submit={(e) => {
+								console.log('Session feedback:', e.detail);
 							}}
-						>
-							<!-- Context Selector: Oracle ERP / OpenProject / Auto -->
-							<ContextSelector />
+							on:dismiss={() => {
+								showSessionFeedback = false;
+							}}
+						/>
 
-							<!-- Session Feedback: How is HBC AI doing? -->
-							<SessionFeedback
-								visible={showSessionFeedback}
-								sessionId={sessionFeedbackId}
-								on:submit={(e) => {
-									console.log('Session feedback:', e.detail);
-									// TODO: Send to backend API for analytics
-								}}
-								on:dismiss={() => {
-									showSessionFeedback = false;
-								}}
-							/>
-
+					<!-- Queued messages display -->
+						{#if messageQueue.length > 0}
 							<div
 								class="mb-1 mx-2 py-0.5 px-1.5 rounded-2xl bg-white dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800/50 overflow-x-hidden overflow-y-auto max-h-[25vh]"
 							>
@@ -1382,37 +1377,77 @@
 														</Tooltip>
 													{/if}
 												</div>
-											{:else if file.name?.startsWith('Pasted_Text_')}
-												<!-- Claude.ai style badge for pasted text files -->
-												<PastedTextBadge
-													name={file.name}
-													charCount={file?.charCount ?? 0}
-													fileSize={file?.size ?? 0}
-													loading={file.status === 'uploading'}
-													dismissible={true}
-													on:dismiss={async () => {
-														files.splice(fileIdx, 1);
-														files = files;
-													}}
-													on:click={() => {
-														console.log('Pasted text file:', file);
-													}}
-												/>
-											{:else}
-												<FileItem
-													item={file}
-													name={file.name}
-													type={file.type}
-													size={file?.size}
-													loading={file.status === 'uploading'}
-													dismissible={true}
-													edit={true}
-													small={true}
-													modal={['file', 'collection'].includes(file?.type)}
-													on:dismiss={async () => {
-														// Remove from UI state
-														files.splice(fileIdx, 1);
-														files = files;
+												<div class=" absolute -top-1 -right-1">
+													<button
+														class=" bg-white text-black border border-white rounded-full {($settings?.highContrastMode ??
+														false)
+															? ''
+															: 'outline-hidden focus:outline-hidden group-hover:visible invisible transition'}"
+														type="button"
+														aria-label={$i18n.t('Remove file')}
+														on:click={() => {
+															files.splice(fileIdx, 1);
+															files = files;
+														}}
+													>
+														<svg
+															xmlns="http://www.w3.org/2000/svg"
+															viewBox="0 0 20 20"
+															fill="currentColor"
+															aria-hidden="true"
+															class="size-4"
+														>
+															<path
+																d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"
+															/>
+														</svg>
+													</button>
+												</div>
+											</div>
+										{:else}
+											<FileItem
+												item={file}
+												name={file.name}
+												type={file.type}
+												size={file?.size}
+												loading={file.status === 'uploading'}
+												dismissible={true}
+												edit={true}
+												small={true}
+												modal={['file', 'collection'].includes(file?.type)}
+												on:dismiss={async () => {
+													// Remove from UI state
+													files.splice(fileIdx, 1);
+													files = files;
+												}}
+												on:click={() => {
+													console.log(file);
+												}}
+											/>
+										{/if}
+									{/each}
+								</div>
+							{/if}
+
+							<div class="px-2.5">
+								<div
+									class="scrollbar-hidden rtl:text-right ltr:text-left bg-transparent dark:text-gray-100 outline-hidden w-full pb-1 px-1 resize-none h-fit max-h-96 overflow-auto {files.length ===
+									0
+										? atSelectedModel !== undefined
+											? 'pt-1.5'
+											: 'pt-2.5'
+										: ''}"
+									id="chat-input-container"
+								>
+									{#if prompt.split('\n').length > 2}
+										<div class="fixed top-0 right-0 z-20">
+											<div class="mt-2.5 mr-3">
+												<button
+													type="button"
+													class="p-1 rounded-lg hover:bg-gray-100/50 dark:hover:bg-gray-800/50"
+													aria-label="Expand input"
+													on:click={async () => {
+														showInputModal = true;
 													}}
 												>
 													<Expand />
@@ -1584,227 +1619,6 @@
 														}
 													}}
 												/>
-											{/if}
-										{/each}
-									</div>
-								{/if}
-
-								<div class="px-2.5">
-									<div
-										class="scrollbar-hidden rtl:text-right ltr:text-left bg-transparent dark:text-gray-100 outline-hidden w-full pb-1 px-1 resize-none h-fit max-h-96 overflow-auto {files.length ===
-										0
-											? atSelectedModel !== undefined
-												? 'pt-1.5'
-												: 'pt-2.5'
-											: ''}"
-										id="chat-input-container"
-									>
-										{#if suggestions}
-											{#key $settings?.richTextInput ?? true}
-												{#key $settings?.showFormattingToolbar ?? false}
-													<RichTextInput
-														bind:this={chatInputElement}
-														id="chat-input"
-														onChange={(e) => {
-															prompt = e.md;
-															command = getCommand();
-														}}
-														json={true}
-														richText={$settings?.richTextInput ?? true}
-														messageInput={true}
-														showFormattingToolbar={$settings?.showFormattingToolbar ?? false}
-														floatingMenuPlacement={'top-start'}
-														insertPromptAsRichText={$settings?.insertPromptAsRichText ?? false}
-														shiftEnter={!($settings?.ctrlEnterToSend ?? false) &&
-															!$mobile &&
-															!(
-																'ontouchstart' in window ||
-																navigator.maxTouchPoints > 0 ||
-																navigator.msMaxTouchPoints > 0
-															)}
-														placeholder={placeholder ? placeholder : $i18n.t('Send a Message')}
-														largeTextAsFile={($settings?.largeTextAsFile ?? false) && !shiftKey}
-														autocomplete={$config?.features?.enable_autocomplete_generation &&
-															($settings?.promptAutocomplete ?? false)}
-														generateAutoCompletion={async (text) => {
-															if (selectedModelIds.length === 0 || !selectedModelIds.at(0)) {
-																toast.error($i18n.t('Please select a model first.'));
-															}
-
-															const res = await generateAutoCompletion(
-																localStorage.token,
-																selectedModelIds.at(0),
-																text,
-																history?.currentId
-																	? createMessagesList(history, history.currentId)
-																	: null
-															).catch((error) => {
-																console.log(error);
-
-																return null;
-															});
-
-															console.log(res);
-															return res;
-														}}
-														{suggestions}
-														oncompositionstart={() => (isComposing = true)}
-														oncompositionend={(e) => {
-															compositionEndedAt = e.timeStamp;
-															isComposing = false;
-														}}
-														on:keydown={async (e) => {
-															e = e.detail.event;
-
-															const isCtrlPressed = e.ctrlKey || e.metaKey; // metaKey is for Cmd key on Mac
-															const suggestionsContainerElement =
-																document.getElementById('suggestions-container');
-
-															if (e.key === 'Escape') {
-																stopResponse();
-															}
-
-															// Command/Ctrl + Shift + Enter to submit a message pair
-															if (isCtrlPressed && e.key === 'Enter' && e.shiftKey) {
-																e.preventDefault();
-																createMessagePair(prompt);
-															}
-
-															// Check if Ctrl + R is pressed
-															if (prompt === '' && isCtrlPressed && e.key.toLowerCase() === 'r') {
-																e.preventDefault();
-																console.log('regenerate');
-
-																const regenerateButton = [
-																	...document.getElementsByClassName('regenerate-response-button')
-																]?.at(-1);
-
-																regenerateButton?.click();
-															}
-
-															if (prompt === '' && e.key == 'ArrowUp') {
-																e.preventDefault();
-
-																const userMessageElement = [
-																	...document.getElementsByClassName('user-message')
-																]?.at(-1);
-
-																if (userMessageElement) {
-																	userMessageElement.scrollIntoView({ block: 'center' });
-																	const editButton = [
-																		...document.getElementsByClassName('edit-user-message-button')
-																	]?.at(-1);
-
-																	editButton?.click();
-																}
-															}
-
-															if (!suggestionsContainerElement) {
-																if (
-																	!$mobile ||
-																	!(
-																		'ontouchstart' in window ||
-																		navigator.maxTouchPoints > 0 ||
-																		navigator.msMaxTouchPoints > 0
-																	)
-																) {
-																	if (inOrNearComposition(e)) {
-																		return;
-																	}
-
-																	// Uses keyCode '13' for Enter key for chinese/japanese keyboards.
-																	//
-																	// Depending on the user's settings, it will send the message
-																	// either when Enter is pressed or when Ctrl+Enter is pressed.
-																	const enterPressed =
-																		($settings?.ctrlEnterToSend ?? false)
-																			? (e.key === 'Enter' || e.keyCode === 13) && isCtrlPressed
-																			: (e.key === 'Enter' || e.keyCode === 13) && !e.shiftKey;
-
-																	if (enterPressed) {
-																		e.preventDefault();
-																		if (prompt !== '' || files.length > 0) {
-																			dispatch('submit', prompt);
-																		}
-																	}
-																}
-															}
-
-															if (e.key === 'Escape') {
-																console.log('Escape');
-																atSelectedModel = undefined;
-																selectedToolIds = [];
-																selectedFilterIds = [];
-
-																webSearchEnabled = false;
-																imageGenerationEnabled = false;
-																codeInterpreterEnabled = false;
-															}
-														}}
-														on:paste={async (e) => {
-															e = e.detail.event;
-															console.log(e);
-
-															const clipboardData = e.clipboardData || window.clipboardData;
-
-															if (clipboardData && clipboardData.items) {
-																for (const item of clipboardData.items) {
-																	if (item.type.indexOf('image') !== -1) {
-																		const blob = item.getAsFile();
-																		const reader = new FileReader();
-
-																		reader.onload = function (e) {
-																			files = [
-																				...files,
-																				{
-																					type: 'image',
-																					url: `${e.target.result}`
-																				}
-																			];
-																		};
-
-																		reader.readAsDataURL(blob);
-																	} else if (item?.kind === 'file') {
-																		const file = item.getAsFile();
-																		if (file) {
-																			const _files = [file];
-																			await inputFilesHandler(_files);
-																			e.preventDefault();
-																		}
-																	} else if (item.type === 'text/plain') {
-																		if (($settings?.largeTextAsFile ?? false) && !shiftKey) {
-																			const text = clipboardData.getData('text/plain');
-
-																			if (text.length > PASTED_TEXT_CHARACTER_LIMIT) {
-																				e.preventDefault();
-																				const charCount = text.length;
-																				const blob = new Blob([text], { type: 'text/plain' });
-																				const file = new File(
-																					[blob],
-																					`Pasted_Text_${Date.now()}.txt`,
-																					{
-																						type: 'text/plain'
-																					}
-																				);
-
-																				// Upload file with charCount metadata
-																				const uploadedFile = await uploadFileHandler(file, true);
-																				// Add charCount to the file object for PastedTextBadge display
-																				if (uploadedFile !== null) {
-																					const fileIndex = files.findIndex(f => f.name === file.name);
-																					if (fileIndex !== -1) {
-																						files[fileIndex].charCount = charCount;
-																						files = files;
-																					}
-																				}
-																			}
-																		}
-																	}
-																}
-															}
-														}}
-													/>
-												{/key}
 											{/key}
 										{/key}
 									{/if}
@@ -1910,83 +1724,8 @@
 											>
 												<Component className="size-4.5" strokeWidth="1.5" />
 											</div>
-										</InputMenu>
-
-										<!-- HbcAI Project Selector - DISABLED (uncomment to enable)
-										<div
-											class="flex self-center w-[1px] h-4 mx-1 bg-gray-200/50 dark:bg-gray-800/50"
-										/>
-										<ProjectSelector compact={true} />
-									-->
-
-										<!-- HbcAI Command Menu button -->
-										<Tooltip content="🤖 Lệnh HbcAI (120+) - Nhấn / để gõ" placement="top">
-											<button
-												type="button"
-												class="bg-transparent hover:bg-gray-100 text-gray-700 dark:text-white dark:hover:bg-gray-800 rounded-full size-8 flex justify-center items-center outline-hidden focus:outline-hidden"
-												on:click={async () => {
-													// Insert "/" to trigger command suggestions
-													prompt = '/';
-													await tick();
-													const chatInput = document.getElementById('chat-input');
-													chatInput?.focus();
-												}}
-											>
-												<span class="text-lg">🤖</span>
-											</button>
-										</Tooltip>
-
-										{#if showWebSearchButton || showImageGenerationButton || showCodeInterpreterButton || showToolsButton || (toggleFilters && toggleFilters.length > 0)}
-											<IntegrationsMenu
-												selectedModels={atSelectedModel ? [atSelectedModel.id] : selectedModels}
-												{toggleFilters}
-												{showWebSearchButton}
-												{showImageGenerationButton}
-												{showCodeInterpreterButton}
-												bind:selectedToolIds
-												bind:selectedFilterIds
-												bind:webSearchEnabled
-												bind:imageGenerationEnabled
-												bind:codeInterpreterEnabled
-												onShowValves={(e) => {
-													const { type, id } = e;
-													selectedValvesType = type;
-													selectedValvesItemId = id;
-													showValvesModal = true;
-												}}
-												onClose={async () => {
-													await tick();
-
-													const chatInput = document.getElementById('chat-input');
-													chatInput?.focus();
-												}}
-											>
-												<div
-													id="integration-menu-button"
-													class="bg-transparent hover:bg-gray-100 text-gray-700 dark:text-white dark:hover:bg-gray-800 rounded-full size-8 flex justify-center items-center outline-hidden focus:outline-hidden"
-												>
-													<Component className="size-4.5" strokeWidth="1.5" />
-												</div>
-											</IntegrationsMenu>
-										{/if}
-
-										{#if selectedModelIds.length === 1 && $models.find((m) => m.id === selectedModelIds[0])?.has_user_valves}
-											<div class="ml-1 flex gap-1.5">
-												<Tooltip content={$i18n.t('Valves')} placement="top">
-													<button
-														id="model-valves-button"
-														class="bg-transparent hover:bg-gray-100 text-gray-700 dark:text-white dark:hover:bg-gray-800 rounded-full size-8 flex justify-center items-center outline-hidden focus:outline-hidden"
-														on:click={() => {
-															selectedValvesType = 'function';
-															selectedValvesItemId = selectedModelIds[0]?.split('.')[0];
-															showValvesModal = true;
-														}}
-													>
-														<Knobs className="size-4" strokeWidth="1.5" />
-													</button>
-												</Tooltip>
-											</div>
-										{/if}
+										</IntegrationsMenu>
+									{/if}
 
 									{#if selectedModelIds.length === 1 && $models.find((m) => m.id === selectedModelIds[0])?.has_user_valves}
 										<div class="ml-1 flex gap-1.5">
