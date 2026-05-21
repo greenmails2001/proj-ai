@@ -149,6 +149,10 @@
 					localStorage.setItem(`${id}-folder-state`, `${state}`);
 				}}
 			>
+				<div
+					id="sidebar-folder-button"
+					class=" w-full group rounded-xl relative flex items-center justify-between hover:bg-gray-100 dark:hover:bg-gray-900 transition {buttonClassName}"
+				>
 				<button class="w-full py-1.5 pl-2 flex items-center gap-1.5 text-sm font-primary">
 					{#if chevron}
 						<div class=" p-[1px]">
@@ -191,28 +195,7 @@
 							</button>
 						</Tooltip>
 					</button>
-
-					{#if onAdd}
-						<button
-							class="absolute z-10 right-2 invisible group-hover:visible self-center flex items-center dark:text-gray-300"
-							on:pointerup={(e) => {
-								e.stopPropagation();
-							}}
-							on:click={(e) => {
-								e.stopPropagation();
-								onAdd();
-							}}
-						>
-							<Tooltip content={onAddLabel}>
-								<button
-									class="p-0.5 dark:hover:bg-gray-850 rounded-lg touch-auto"
-									on:click={(e) => {}}
-								>
-									<Plus className=" size-3" strokeWidth="2.5" />
-								</button>
-							</Tooltip>
-						</button>
-					{/if}
+				{/if}
 				</div>
 
 				<div slot="content" class="w-full">
