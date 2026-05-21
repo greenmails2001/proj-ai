@@ -125,7 +125,6 @@
 						bind:this={suggestionElement}
 						{query}
 						bind:filteredItems
-						prompts={$prompts ?? []}
 						onSelect={(e) => {
 							const { type, data } = e;
 
@@ -140,7 +139,6 @@
 					bind:this={suggestionElement}
 					{query}
 					bind:filteredItems
-					knowledge={$knowledge ?? []}
 					onSelect={(e) => {
 						const { type, data } = e;
 
@@ -217,5 +215,6 @@
 				}}
 			/>
 		{/if}
+	{/if}
 	</div>
 </div>
