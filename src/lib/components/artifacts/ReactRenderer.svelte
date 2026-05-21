@@ -68,15 +68,13 @@
 		<!-- View toggle -->
 		<div class="flex items-center gap-1 bg-white/20 rounded-lg p-0.5">
 			<button
-				class="px-2 py-1 text-xs rounded-md transition-colors
-				       {viewMode === 'preview' ? 'bg-white text-blue-600' : 'text-white/80 hover:text-white'}"
+				class="px-2 py-1 text-xs rounded-md transition-colors {viewMode === 'preview' ? 'bg-white text-blue-600' : 'text-white/80 hover:text-white'}"
 				on:click={() => viewMode = 'preview'}
 			>
 				Preview
 			</button>
 			<button
-				class="px-2 py-1 text-xs rounded-md transition-colors
-				       {viewMode === 'code' ? 'bg-white text-blue-600' : 'text-white/80 hover:text-white'}"
+				class="px-2 py-1 text-xs rounded-md transition-colors {viewMode === 'code' ? 'bg-white text-blue-600' : 'text-white/80 hover:text-white'}"
 				on:click={() => viewMode = 'code'}
 			>
 				Code
