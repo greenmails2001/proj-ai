@@ -34,11 +34,11 @@
 			'<scr' + 'ipt src="https://unpkg.com/react@18/umd/react.development.js" crossorigin><\/scr' + 'ipt>' +
 			'<scr' + 'ipt src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin><\/scr' + 'ipt>' +
 			'<scr' + 'ipt src="https://unpkg.com/@babel/standalone/babel.min.js"><\/scr' + 'ipt>' +
-			'<style>' +
+			'<st' + 'yle>' +
 			'* { box-sizing: border-box; margin: 0; padding: 0; }' +
 			'body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 16px; background: ' + bgColor + '; color: ' + textColor + '; }' +
 			'.error { color: #ef4444; padding: 16px; background: #fef2f2; border-radius: 8px; font-family: monospace; white-space: pre-wrap; }' +
-			'</style>' +
+			'</st' + 'yle>' +
 			'</head>' +
 			'<body>' +
 			'<div id="root"></div>' +
