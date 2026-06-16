@@ -579,17 +579,13 @@ async def ldap_auth(
                     except Exception as e:
                         log.error(f"Failed to sync AIAccess roles for user {user.id}: {e}")
 
-                return {
-                    "token": token,
-                    "token_type": "Bearer",
-                    "expires_at": expires_at,
-                    "id": user.id,
-                    "email": user.email,
-                    "name": user.name,
-                    "role": user.role,
-                    "profile_image_url": user.profile_image_url,
-                    "permissions": user_permissions,
-                }
+                return await create_session_response(
+                    request=request,
+                    user=user,
+                    db=db,
+                    response=response,
+                    set_cookie=True,
+                )
             else:
                 raise HTTPException(400, detail=ERROR_MESSAGES.INVALID_CRED)
         else:
@@ -870,11 +866,20 @@ async def signup(
         raise HTTPException(500, detail='An internal error occurred during signup.')
 
 
-@router.get("/signout")
+# Accept both GET and POST: the frontend (UserMenu.svelte) calls POST, while
+# direct browser navigation / OIDC redirect flows use GET. Fix 2026-06-16:
+# route was GET-only → frontend POST got 405 → Sign Out button did nothing.
+@router.api_route("/signout", methods=["GET", "POST"])
 async def signout(request: Request, response: Response):
     response.delete_cookie("token", **({"domain": SSO_COOKIE_DOMAIN} if SSO_COOKIE_DOMAIN else {}))
     response.delete_cookie("oui-session")
     response.delete_cookie("oauth_id_token")
+
+    # Resolve the auth token from cookie (browser) or Authorization header (API).
+    # Fix 2026-06-16: `token` was referenced undefined → NameError → signout 500.
+    token = request.cookies.get('token')
+    if token is None and getattr(request.state, 'token', None):
+        token = request.state.token.credentials
 
     if token:
         await invalidate_token(request, token)
@@ -887,7 +892,9 @@ async def signout(request: Request, response: Response):
     if oauth_session_id:
         response.delete_cookie('oauth_session_id')
 
-        session = await OAuthSessions.get_session_by_id(oauth_session_id, db=db)
+        # db=None → get_session_by_id opens its own async DB context.
+        # Fix 2026-06-16: `db` was referenced undefined in this scope.
+        session = await OAuthSessions.get_session_by_id(oauth_session_id)
 
         # If a custom end_session_endpoint is configured (e.g. AWS Cognito), redirect
         # there directly instead of attempting OIDC discovery.
