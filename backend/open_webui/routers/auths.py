@@ -536,13 +536,11 @@ async def ldap_auth(
                             },
                         )
 
-                    # Assign default AIAccess role to new LDAP user
-                    try:
-                        from open_webui.utils.aiaccess_ldap_sync import assign_default_role_to_user
-                        assign_default_role_to_user(user.id, created_by="ldap_auth")
-                        log.info(f"Assigned default AIAccess role to new LDAP user {user.id}")
-                    except Exception as e:
-                        log.error(f"Failed to assign default AIAccess role: {e}")
+                    # N9-CUSTOM START: aiaccess login-time seam REMOVED (RBAC-v2 S3b, 2026-07-21)
+                    # Default aiaccess role assignment moved to platform-api:
+                    # POST /api/platform/ldap-sync/aiaccess-roles/run (periodic/manual, one-time
+                    # default + durable admin deny). Login no longer writes aiaccess_user_role.
+                    # N9-CUSTOM END
 
                 except HTTPException:
                     raise
@@ -562,22 +560,13 @@ async def ldap_auth(
                     except Exception as e:
                         log.error(f'Failed to sync groups for user {user.id}: {e}')
 
-                    # Sync LDAP groups to AIAccess roles
-                    try:
-                        aiaccess_result = sync_ldap_user_permissions(
-                            user_id=user.id,
-                            ldap_group_dns=group_dns if isinstance(group_dns, list) else [],
-                            is_new_user=False,
-                            created_by="ldap_auth"
-                        )
-                        if aiaccess_result["success"]:
-                            log.info(
-                                f"AIAccess role sync for user {user.id}: "
-                                f"added={aiaccess_result['added']}, "
-                                f"removed={aiaccess_result['removed']}"
-                            )
-                    except Exception as e:
-                        log.error(f"Failed to sync AIAccess roles for user {user.id}: {e}")
+                    # N9-CUSTOM START: aiaccess group→role login-time sync REMOVED (RBAC-v2 S3b, 2026-07-21)
+                    # (This call was already dead code: sync_ldap_user_permissions had NO import in
+                    # this module → NameError swallowed by the except on every LDAP login.)
+                    # Replacement: platform-api ldap_sync.run_aiaccess_role_sync — env map
+                    # AIACCESS_LDAP_GROUP_MAPPING, admin "Sync now" + periodic; login-time
+                    # freshness intentionally dropped.
+                    # N9-CUSTOM END
 
                 return await create_session_response(
                     request=request,

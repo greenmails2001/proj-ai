@@ -48,7 +48,10 @@ These never conflict; merge can't touch them. Listed for completeness.
 | `backend/open_webui/routers/ragflow.py` | RAGFlow retrieval integration |
 | `backend/open_webui/routers/vanna.py` | VannaAI NL→SQL endpoints |
 | `backend/open_webui/routers/mcp.py` | MCP tool bus endpoints |
-| `backend/open_webui/utils/aiaccess_ldap_sync.py` | LDAP user/group sync |
+| `backend/open_webui/utils/aiaccess_ldap_sync.py` | LDAP→aiaccess role sync — **DEPRECATED 2026-07-21 (RBAC-v2 S3b): no longer called from auths.py; replaced by platform-api `POST /api/platform/ldap-sync/aiaccess-roles/run`. File kept until S4 removal.** |
+| `backend/open_webui/routers/aiaccess.py` + `backend/open_webui/models/aiaccess.py` | aiaccess RBAC API (roles/perms/tools/usecases/audit) — management moved to AiCenter (S1/S2); scheduled for removal in S4 |
+| `backend/open_webui/scripts/sync_tools_to_db.py` + `sync_usecases_to_db.py` | catalog seed scripts — **DEPRECATED (S6): platform-api aiaccess_admin CRUD is the catalog writer now** |
+| `src/routes/(app)/admin/aiaccess/**` + `src/lib/components/admin/AIAccess/**` | OWI aiaccess admin UI (no nav link, commit 522a04225) — AiCenter AI Access tab is the primary UI; scheduled for removal in S4 |
 | `backend/open_webui/utils/geo_block.py` | Vietnam-only geo-blocking middleware |
 | `backend/open_webui/utils/tree_data.py` | N9 workspace tree data |
 | `src/lib/apis/langgraph/index.ts` | Frontend LangGraph API client |
@@ -60,7 +63,7 @@ These are upstream files we patched. A merge can corrupt them. **Review each aft
 
 | File | What we changed | Why | Verify |
 |------|-----------------|-----|--------|
-| `backend/open_webui/routers/auths.py` | `signout` accepts GET+POST, resolves `token` from cookie/header, `OPENID_END_SESSION_ENDPOINT` shortcut; SSO_COOKIE_DOMAIN on cookie delete; LDAP login flow | SSO logout with Authelia; sub-app shared cookie `.proj.vn` | `verify` T1-T3 (signout 200, not 405/500) |
+| `backend/open_webui/routers/auths.py` | `signout` accepts GET+POST, resolves `token` from cookie/header, `OPENID_END_SESSION_ENDPOINT` shortcut; SSO_COOKIE_DOMAIN on cookie delete; LDAP login flow; **2026-07-21 S3b: aiaccess login-time seams REMOVED (2 N9-CUSTOM marker blocks — default-role assign + group→role sync now live in platform-api ldap_sync)** | SSO logout with Authelia; sub-app shared cookie `.proj.vn`; aiaccess management unified into AiCenter | `verify` T1-T3 (signout 200, not 405/500); LDAP login works + no aiaccess import errors in log |
 | `backend/open_webui/main.py` | include_router for langgraph/ragflow/vanna/mcp; geo_block middleware; CORS for *.proj.vn | wire N9 routers + geo-block | router imports present, app starts |
 | `backend/open_webui/routers/configs.py` | N9 config keys exposed | admin UI for N9 settings | configs endpoint 200 |
 | `src/lib/apis/auths/index.ts` | `userSignOut` POST + follows `redirect_url` | OIDC logout redirect | signout returns redirect_url |
