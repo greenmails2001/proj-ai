@@ -1143,7 +1143,7 @@ export const HBCAI_COMMANDS: HbcAICommand[] = [
     isPopular: true
   },
   {
-    id: 'schedule-report',
+    id: 'auto-report',
     command: '/auto-report',
     name: 'Auto Report',
     nameVi: 'Báo cáo tự động',
@@ -2167,7 +2167,7 @@ export const contextMetadata = writable<Record<string, any>>({});
 // Fail-open: endpoint unreachable/empty -> static base unchanged.
 // ============================================================
 
-const CATALOG_CACHE_KEY = 'hbcai-catalog-overlay-v3'; // v3: flat by id, tree by unique tool_function (S7-F2)
+const CATALOG_CACHE_KEY = 'hbcai-catalog-overlay-v4'; // v4: + dup-flat-id defensive skip (S7-F3)
 const CATALOG_CACHE_TTL_MS = 10 * 60 * 1000;
 
 interface CatalogToolRow extends CatalogOverlayRow {
@@ -2191,6 +2191,13 @@ function applyCatalogOverlay(rows: CatalogToolRow[]): number {
 		byId.set(r.id, r);
 		if (r.tool_function) toolCounts.set(r.tool_function, (toolCounts.get(r.tool_function) ?? 0) + 1);
 	}
+	// Defensive against a duplicate flat id in the seed (knowcheck S7-F3): the
+	// id-join is only 1:1 if HBCAI_COMMANDS ids are unique. If a dup ever reappears,
+	// skip overlaying those commands (leave static) so two distinct commands can't
+	// silently collapse to one DB row's name/status. DB ids are PK-unique already.
+	const flatIdCounts = new Map<string, number>();
+	for (const c of HBCAI_COMMANDS) flatIdCounts.set(c.id, (flatIdCounts.get(c.id) ?? 0) + 1);
+	const dupFlatIds = new Set([...flatIdCounts].filter(([, n]) => n > 1).map(([id]) => id));
 	const byToolUnique = new Map<string, CatalogOverlayRow>();
 	for (const r of rows) {
 		if (r.tool_function && toolCounts.get(r.tool_function) === 1) {
@@ -2202,9 +2209,11 @@ function applyCatalogOverlay(rows: CatalogToolRow[]): number {
 	// flat-search path: filter (drop non-active) + relabel HBCAI_COMMANDS by id (1:1)
 	let touched = 0;
 	const merged = HBCAI_COMMANDS.filter((cmd) => {
+		if (dupFlatIds.has(cmd.id)) return true; // ambiguous id → keep, don't hide
 		const row = byId.get(cmd.id);
 		return !row || row.status === 'active' || row.status == null;
 	}).map((cmd) => {
+		if (dupFlatIds.has(cmd.id)) return cmd; // ambiguous id → static, no relabel
 		const row = byId.get(cmd.id);
 		if (!row) return cmd;
 		touched += 1;
