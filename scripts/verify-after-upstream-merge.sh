@@ -20,7 +20,7 @@ for f in \
   backend/open_webui/routers/vanna.py \
   backend/open_webui/routers/mcp.py \
   backend/open_webui/utils/geo_block.py \
-  backend/open_webui/utils/aiaccess_ldap_sync.py \
+  backend/open_webui/routers/hbcai_catalog.py \
   src/lib/apis/langgraph/index.ts \
   src/lib/components/layout/Sidebar/N9WorkspaceSelector.svelte ; do
   [ -f "$f" ] && pass "exists: $f" || fail "MISSING: $f"

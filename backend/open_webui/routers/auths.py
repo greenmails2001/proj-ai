@@ -28,7 +28,9 @@ from open_webui.models.users import (
 )
 from open_webui.models.groups import Groups
 from open_webui.models.oauth_sessions import OAuthSessions
-# Note: aiaccess_ldap_sync is imported lazily inside try blocks to avoid startup issues
+# N9-CUSTOM: aiaccess management removed from OWI (RBAC-v2 S3b/S4, 2026-07-22) —
+# now owned by AiCenter/platform-api aiaccess_admin. LDAP→aiaccess role sync moved
+# to POST /api/platform/ldap-sync/aiaccess-roles/run.
 
 from open_webui.constants import ERROR_MESSAGES, WEBHOOK_MESSAGES
 from open_webui.env import (

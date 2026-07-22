@@ -110,8 +110,7 @@ from open_webui.routers import (
     vanna,
     mcp,
     langgraph,
-    aiaccess,
-    hbcai_catalog,  # N9-CUSTOM: S7 palette catalog read (survives S4 aiaccess removal)
+    hbcai_catalog,  # N9-CUSTOM: S7 palette catalog read (replaces removed aiaccess router)
     aidocs,
     ui_components,
     embed,
@@ -1485,7 +1484,7 @@ app.include_router(configs.router, prefix='/api/v1/configs', tags=['configs'])
 app.include_router(auths.router, prefix="/api/v1/auths", tags=["auths"])
 app.include_router(users.router, prefix="/api/v1/users", tags=["users"])
 app.include_router(admin.router, prefix="/api/v1/admin", tags=["admin"])
-app.include_router(aiaccess.router, prefix="/api/v1/aiaccess", tags=["aiaccess"])
+# N9-CUSTOM: aiaccess router removed (RBAC-v2 S4) — management moved to AiCenter/platform-api.
 app.include_router(aidocs.router, prefix="/api/v1/aidocs", tags=["aidocs"])
 
 

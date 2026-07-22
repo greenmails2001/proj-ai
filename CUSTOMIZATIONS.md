@@ -48,10 +48,7 @@ These never conflict; merge can't touch them. Listed for completeness.
 | `backend/open_webui/routers/ragflow.py` | RAGFlow retrieval integration |
 | `backend/open_webui/routers/vanna.py` | VannaAI NL→SQL endpoints |
 | `backend/open_webui/routers/mcp.py` | MCP tool bus endpoints |
-| `backend/open_webui/utils/aiaccess_ldap_sync.py` | LDAP→aiaccess role sync — **DEPRECATED 2026-07-21 (RBAC-v2 S3b): no longer called from auths.py; replaced by platform-api `POST /api/platform/ldap-sync/aiaccess-roles/run`. File kept until S4 removal.** |
-| `backend/open_webui/routers/aiaccess.py` + `backend/open_webui/models/aiaccess.py` | aiaccess RBAC API (roles/perms/tools/usecases/audit) — management moved to AiCenter (S1/S2); scheduled for removal in S4 |
-| `backend/open_webui/scripts/sync_tools_to_db.py` + `sync_usecases_to_db.py` | catalog seed scripts — **DEPRECATED (S6): platform-api aiaccess_admin CRUD is the catalog writer now** |
-| `src/routes/(app)/admin/aiaccess/**` + `src/lib/components/admin/AIAccess/**` | OWI aiaccess admin UI (no nav link, commit 522a04225) — AiCenter AI Access tab is the primary UI; scheduled for removal in S4 |
+| ~~aiaccess router/models/UI/sync-scripts/ldap-sync~~ | **REMOVED 2026-07-22 (RBAC-v2 S4).** Deleted: `routers/aiaccess.py`, `models/aiaccess.py`, `scripts/sync_tools_to_db.py`, `scripts/sync_usecases_to_db.py`, `utils/aiaccess_ldap_sync.py`, `src/routes/(app)/admin/aiaccess/`, `src/lib/components/admin/AIAccess/`. aiaccess management now owned by AiCenter/platform-api `aiaccess_admin`; palette catalog read by S7 `hbcai_catalog.py`; LDAP→role sync by platform-api `ldap_sync`. The `aiaccess_*` DB tables persist (managed by platform-api); migration `migrations/versions/ai_permission_schema.sql` kept as schema history. |
 | `backend/open_webui/utils/geo_block.py` | Vietnam-only geo-blocking middleware |
 | `backend/open_webui/utils/tree_data.py` | N9 workspace tree data |
 | `src/lib/apis/langgraph/index.ts` | Frontend LangGraph API client |
