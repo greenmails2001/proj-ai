@@ -33,6 +33,22 @@ router = APIRouter()
 # Note: LangGraph OSS uses HTTPS with self-signed cert
 LANGGRAPH_API_URL = os.getenv("LANGGRAPH_API_URL", "https://langgraph-oss:8000")
 
+
+def _resolve_langgraph_tls_verify():
+    """TLS verification for internal langgraph-oss calls — env-configurable, never
+    hardcoded off (mirrors AGENTCLI_L2_GATE_VERIFY_TLS / AIACCESS_REGISTRY_VERIFY_TLS).
+    LANGGRAPH_PROXY_VERIFY_TLS: unset/"0" -> False (internal self-signed cert);
+    "1" -> True; any other value -> CA bundle path."""
+    raw = os.getenv("LANGGRAPH_PROXY_VERIFY_TLS", "0").strip()
+    if raw in ("", "0", "false", "False"):
+        return False
+    if raw in ("1", "true", "True"):
+        return True
+    return raw
+
+
+_LG_TLS_VERIFY = _resolve_langgraph_tls_verify()
+
 # Public URL for browser direct access (optional, for visualization tools only)
 # Only needed if browser needs direct LangGraph access (e.g., LangGraph Studio)
 # Most cases: browser → Open WebUI backend → LangGraph (no public URL needed)
@@ -85,7 +101,7 @@ async def get_workflow_status(
         Workflow status including task_tree, workflow_steps, progress
     """
     try:
-        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, verify=_LG_TLS_VERIFY) as client:
             response = await client.get(
                 f"{LANGGRAPH_API_URL}/api/n9/workflow/{thread_id}",
                 headers={"Content-Type": "application/json"}
@@ -134,7 +150,7 @@ async def langgraph_health_check(
         Health status including connection status
     """
     try:
-        async with httpx.AsyncClient(timeout=5.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=5.0, verify=_LG_TLS_VERIFY) as client:
             response = await client.get(f"{LANGGRAPH_API_URL}/health")
 
             if response.status_code == 200:
@@ -186,7 +202,7 @@ async def langgraph_invoke(
     This allows frontend components to call LangGraph without CORS issues.
     """
     try:
-        async with httpx.AsyncClient(timeout=120.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=120.0, verify=_LG_TLS_VERIFY) as client:
             response = await client.post(
                 f"{LANGGRAPH_API_URL}/runs/invoke",
                 json=request_data,
@@ -233,7 +249,7 @@ async def langgraph_stream(
     consider using StreamingResponse.
     """
     try:
-        async with httpx.AsyncClient(timeout=300.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=300.0, verify=_LG_TLS_VERIFY) as client:
             response = await client.post(
                 f"{LANGGRAPH_API_URL}/runs/stream",
                 json=request_data,
@@ -278,7 +294,7 @@ async def oracle_dashboard(
 ) -> Dict[str, Any]:
     """Get Oracle admin dashboard summary."""
     try:
-        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, verify=_LG_TLS_VERIFY) as client:
             response = await client.get(
                 f"{LANGGRAPH_API_URL}/api/admin/oracle/dashboard",
                 headers={"Content-Type": "application/json"}
@@ -297,7 +313,7 @@ async def oracle_list_connections(
 ) -> Dict[str, Any]:
     """List Oracle connections."""
     try:
-        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, verify=_LG_TLS_VERIFY) as client:
             response = await client.get(
                 f"{LANGGRAPH_API_URL}/api/admin/oracle/connections",
                 params={"active_only": active_only},
@@ -317,7 +333,7 @@ async def oracle_create_connection(
 ) -> Dict[str, Any]:
     """Create Oracle connection."""
     try:
-        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, verify=_LG_TLS_VERIFY) as client:
             response = await client.post(
                 f"{LANGGRAPH_API_URL}/api/admin/oracle/connections",
                 json=data,
@@ -337,7 +353,7 @@ async def oracle_test_connection(
 ) -> Dict[str, Any]:
     """Test Oracle connection."""
     try:
-        async with httpx.AsyncClient(timeout=60.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=60.0, verify=_LG_TLS_VERIFY) as client:
             response = await client.post(
                 f"{LANGGRAPH_API_URL}/api/admin/oracle/connections/{connection_id}/test",
                 headers={"Content-Type": "application/json"}
@@ -357,7 +373,7 @@ async def oracle_scan_schemas(
 ) -> Dict[str, Any]:
     """Scan Oracle schemas."""
     try:
-        async with httpx.AsyncClient(timeout=300.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=300.0, verify=_LG_TLS_VERIFY) as client:
             response = await client.post(
                 f"{LANGGRAPH_API_URL}/api/admin/oracle/connections/{connection_id}/scan",
                 json=data or {"connection_id": connection_id, "scan_type": "full"},
@@ -377,7 +393,7 @@ async def oracle_activate_connection(
 ) -> Dict[str, Any]:
     """Activate Oracle connection."""
     try:
-        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, verify=_LG_TLS_VERIFY) as client:
             response = await client.post(
                 f"{LANGGRAPH_API_URL}/api/admin/oracle/connections/{connection_id}/activate",
                 headers={"Content-Type": "application/json"}
@@ -396,7 +412,7 @@ async def oracle_deactivate_connection(
 ) -> Dict[str, Any]:
     """Deactivate Oracle connection."""
     try:
-        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, verify=_LG_TLS_VERIFY) as client:
             response = await client.post(
                 f"{LANGGRAPH_API_URL}/api/admin/oracle/connections/{connection_id}/deactivate",
                 headers={"Content-Type": "application/json"}
@@ -415,7 +431,7 @@ async def oracle_set_default_connection(
 ) -> Dict[str, Any]:
     """Set Oracle connection as default."""
     try:
-        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, verify=_LG_TLS_VERIFY) as client:
             response = await client.post(
                 f"{LANGGRAPH_API_URL}/api/admin/oracle/connections/{connection_id}/set-default",
                 headers={"Content-Type": "application/json"}
@@ -434,7 +450,7 @@ async def oracle_delete_connection(
 ):
     """Delete Oracle connection."""
     try:
-        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, verify=_LG_TLS_VERIFY) as client:
             response = await client.delete(
                 f"{LANGGRAPH_API_URL}/api/admin/oracle/connections/{connection_id}",
                 headers={"Content-Type": "application/json"}
@@ -454,7 +470,7 @@ async def oracle_list_schemas(
 ) -> List[Dict[str, Any]]:
     """List schemas for Oracle connection."""
     try:
-        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, verify=_LG_TLS_VERIFY) as client:
             response = await client.get(
                 f"{LANGGRAPH_API_URL}/api/admin/oracle/connections/{connection_id}/schemas",
                 params={"active_only": active_only},
@@ -478,7 +494,7 @@ async def oracle_list_tools(
         params = {"active_only": active_only}
         if connection_id:
             params["connection_id"] = connection_id
-        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, verify=_LG_TLS_VERIFY) as client:
             response = await client.get(
                 f"{LANGGRAPH_API_URL}/api/admin/oracle/tools",
                 params=params,
@@ -494,6 +510,103 @@ async def oracle_list_tools(
 ############################
 # Configuration Endpoints
 ############################
+
+############################
+# Frame-C Context Proxies (D2.7, D2.8, D2.9)
+# Proxy these calls to langgraph-server so frontend doesn't need direct access.
+############################
+
+@router.post("/v1/chat/detect-context")
+async def proxy_detect_context(body: Dict[str, Any], user=Depends(get_current_user)) -> Dict[str, Any]:
+    """Proxy to langgraph /api/v1/chat/detect-context (D2.2)."""
+    async with httpx.AsyncClient(timeout=20.0, verify=_LG_TLS_VERIFY) as client:
+        try:
+            resp = await client.post(
+                f"{LANGGRAPH_API_URL}/api/v1/chat/detect-context",
+                json=body,
+                headers={"Content-Type": "application/json"},
+            )
+            if resp.status_code >= 400:
+                # Don't raise — return a safe default so FrameC doesn't break
+                return {"type": "default", "confidence": 0.0, "ref_label": None}
+            return resp.json()
+        except httpx.HTTPError as e:
+            log.warning("detect-context proxy failed: %s", e)
+            return {"type": "default", "confidence": 0.0, "ref_label": None}
+
+
+@router.get("/v1/bpmn/current-node")
+async def proxy_bpmn_current_node(
+    process_id: str,
+    active_node: Optional[str] = None,
+    user=Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Proxy to langgraph /api/v1/bpmn/current-node (D2.8)."""
+    params = {"process_id": process_id}
+    if active_node:
+        params["active_node"] = active_node
+    async with httpx.AsyncClient(timeout=10.0, verify=_LG_TLS_VERIFY) as client:
+        try:
+            resp = await client.get(
+                f"{LANGGRAPH_API_URL}/api/v1/bpmn/current-node",
+                params=params,
+            )
+            if resp.status_code >= 400:
+                raise HTTPException(status_code=resp.status_code, detail=resp.text)
+            return resp.json()
+        except httpx.HTTPError as e:
+            raise HTTPException(status_code=503, detail=str(e))
+
+
+@router.get("/v1/kb/user-workspaces")
+async def proxy_user_workspaces(
+    username: str = "",
+    user=Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Proxy to langgraph /api/v1/kb/user-workspaces (D12.10).
+
+    IDOR guard (2026-07-22 security review): non-admin callers may only query
+    THEIR OWN workspaces — the client-supplied ``username`` is ignored and the
+    identity is derived from the authenticated session (email local-part = the
+    LDAP sAMAccountName under LDAP_DEFAULT_MAIL_DOMAIN provisioning). Admins may
+    pass an explicit ``username`` for support/debug flows."""
+    own_username = (getattr(user, "email", "") or "").split("@")[0]
+    if getattr(user, "role", "") != "admin" or not username:
+        username = own_username
+    async with httpx.AsyncClient(timeout=8.0, verify=_LG_TLS_VERIFY) as client:
+        try:
+            resp = await client.get(
+                f"{LANGGRAPH_API_URL}/api/v1/kb/user-workspaces",
+                params={"username": username},
+            )
+            if resp.status_code >= 400:
+                return {"username": username, "workspaces": [], "error": resp.text[:200]}
+            return resp.json()
+        except httpx.HTTPError as e:
+            log.warning("user-workspaces proxy failed: %s", e)
+            return {"username": username, "workspaces": [], "error": str(e)}
+
+
+@router.get("/v1/note/wikis")
+async def proxy_note_wikis(
+    conversation_id: str,
+    limit: int = 10,
+    user=Depends(get_current_user),
+) -> List[Dict[str, Any]]:
+    """Proxy to langgraph /api/v1/note/wikis (D2.9)."""
+    async with httpx.AsyncClient(timeout=8.0, verify=_LG_TLS_VERIFY) as client:
+        try:
+            resp = await client.get(
+                f"{LANGGRAPH_API_URL}/api/v1/note/wikis",
+                params={"conversation_id": conversation_id, "limit": limit},
+            )
+            if resp.status_code >= 400:
+                return []
+            return resp.json()
+        except httpx.HTTPError as e:
+            log.warning("note wikis proxy failed: %s", e)
+            return []
+
 
 @router.get("/config")
 async def get_langgraph_config(
