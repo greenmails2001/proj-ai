@@ -6,7 +6,7 @@
 	 * Supports 110+ commands across 11 categories
 	 * Last updated: 2026-01-25 17:00
 	 */
-	import { tick, getContext } from 'svelte';
+	import { tick, getContext, onMount } from 'svelte';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 	import {
 		hbcaiCommands,
@@ -28,7 +28,8 @@
 		parseQueryPath,
 		TOOLS_TREE,
 		TEMPLATES_TREE,
-		HBCAI_COMMANDS
+		HBCAI_COMMANDS,
+		loadCatalogOverlay
 	} from '$lib/stores/hbcai-commands';
 	import type { TabType } from '$lib/stores/hbcai-commands';
 	import type { HbcAICommand, CommandTreeNode } from '$lib/types/hbcai-commands';
@@ -37,6 +38,12 @@
 
 	export let query = '';
 	export let onSelect: (e: { type: string; data: any }) => void = () => {};
+
+	// N9-CUSTOM: S7 — overlay the AiCenter-managed aiaccess catalog onto the
+	// static command base (session-cached, fail-open) when the palette mounts
+	onMount(() => {
+		loadCatalogOverlay(localStorage.getItem('token') ?? '');
+	});
 
 	let selectedIdx = 0;
 	export let filteredItems: (CommandTreeNode | HbcAICommand)[] = [];
@@ -66,7 +73,9 @@
 	$: {
 		if (mode === 'search') {
 			// Flat search across all commands (both tools and templates)
-			filteredItems = filterCommands(HBCAI_COMMANDS, query);
+			// N9-CUSTOM: S7 — search over the store (aiaccess DB overlay applied),
+			// not the static const; falls back to the static base when overlay is off
+			filteredItems = filterCommands($hbcaiCommands ?? HBCAI_COMMANDS, query);
 		} else {
 			// Tree browse mode - show current level items for current tab
 			const pathSegments = parseQueryPath(query);

@@ -111,6 +111,7 @@ from open_webui.routers import (
     mcp,
     langgraph,
     aiaccess,
+    hbcai_catalog,  # N9-CUSTOM: S7 palette catalog read (survives S4 aiaccess removal)
     aidocs,
     ui_components,
     embed,
@@ -1499,6 +1500,7 @@ app.include_router(knowledge.router, prefix="/api/v1/knowledge", tags=["knowledg
 app.include_router(ragflow.router, prefix="/api/v1/ragflow", tags=["ragflow"])
 app.include_router(vanna.router, prefix="/api/vanna", tags=["vanna"])
 app.include_router(langgraph.router, prefix="/api/langgraph", tags=["langgraph"])
+app.include_router(hbcai_catalog.router, prefix="/api/hbcai", tags=["hbcai"])  # N9-CUSTOM: S7
 app.include_router(mcp.router, prefix="/api/v1/mcp", tags=["mcp"])
 app.include_router(prompts.router, prefix="/api/v1/prompts", tags=["prompts"])
 app.include_router(artifacts.router, prefix="/api/v1/artifacts", tags=["artifacts"])

@@ -56,6 +56,7 @@ These never conflict; merge can't touch them. Listed for completeness.
 | `backend/open_webui/utils/tree_data.py` | N9 workspace tree data |
 | `src/lib/apis/langgraph/index.ts` | Frontend LangGraph API client |
 | `src/lib/components/layout/Sidebar/N9WorkspaceSelector.svelte` | Workspace switcher UI |
+| `backend/open_webui/routers/hbcai_catalog.py` | S7 (2026-07-22): read-only `GET /api/hbcai/catalog` — palette overlay source from `aiaccess_tool` (AiCenter is the writer); survives the S4 aiaccess-router removal |
 
 ## Category 2 — MODIFIED upstream files (merge-DANGEROUS, review every sync)
 

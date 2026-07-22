@@ -2103,3 +2103,78 @@ export const dataContext = writable<{
 
 // Context metadata (for Chat.svelte)
 export const contextMetadata = writable<Record<string, any>>({});
+
+// ============================================================
+// N9-CUSTOM START: S7 (2026-07-22) — aiaccess DB catalog overlay
+// AiCenter manages aiaccess_tool (platform-api aiaccess_admin is the writer);
+// the palette overlays those rows onto the static base above BY ID:
+//   - row status != 'active'  -> command hidden from the palette
+//   - name/name_vi/description/description_vi/icon/keywords -> DB wins
+//   - slash/params/queryTemplate stay from the static tree (schema doesn't
+//     model them yet — extending that is a follow-up slice, not this one)
+// Fail-open: endpoint unreachable/empty -> static base unchanged.
+// ============================================================
+
+const CATALOG_CACHE_KEY = 'hbcai-catalog-overlay-v1';
+const CATALOG_CACHE_TTL_MS = 10 * 60 * 1000;
+
+interface CatalogToolRow {
+	id: string;
+	name?: string | null;
+	name_vi?: string | null;
+	description?: string | null;
+	description_vi?: string | null;
+	icon?: string | null;
+	keywords?: string[] | null;
+	status?: string | null;
+}
+
+function applyCatalogOverlay(rows: CatalogToolRow[]): number {
+	if (!rows?.length) return 0;
+	const byId = new Map(rows.map((r) => [r.id, r]));
+	let touched = 0;
+	const merged = HBCAI_COMMANDS.filter((cmd) => {
+		const row = byId.get(cmd.id);
+		return !row || row.status === 'active' || row.status == null;
+	}).map((cmd) => {
+		const row = byId.get(cmd.id);
+		if (!row) return cmd;
+		touched += 1;
+		return {
+			...cmd,
+			name: row.name || cmd.name,
+			nameVi: row.name_vi || cmd.nameVi,
+			description: row.description || cmd.description,
+			descriptionVi: row.description_vi || cmd.descriptionVi,
+			icon: row.icon || cmd.icon,
+			keywords: row.keywords?.length ? row.keywords : cmd.keywords
+		};
+	});
+	hbcaiCommands.set(merged);
+	return touched;
+}
+
+/** Fetch the aiaccess catalog once per session (10-min cache) and overlay it. */
+export async function loadCatalogOverlay(token: string): Promise<void> {
+	try {
+		const cached = sessionStorage.getItem(CATALOG_CACHE_KEY);
+		if (cached) {
+			const { ts, rows } = JSON.parse(cached);
+			if (Date.now() - ts < CATALOG_CACHE_TTL_MS && Array.isArray(rows)) {
+				applyCatalogOverlay(rows);
+				return;
+			}
+		}
+		const res = await fetch(`/api/hbcai/catalog`, {
+			headers: token ? { Authorization: `Bearer ${token}` } : {}
+		});
+		if (!res.ok) return; // fail-open: keep static base
+		const data = await res.json();
+		const rows: CatalogToolRow[] = data?.tools ?? [];
+		applyCatalogOverlay(rows);
+		sessionStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({ ts: Date.now(), rows }));
+	} catch {
+		// fail-open: palette keeps the static tree
+	}
+}
+// N9-CUSTOM END
