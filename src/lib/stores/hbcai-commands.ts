@@ -1980,12 +1980,63 @@ export const TOOLS_TREE: CommandTreeNode[] = COMMAND_TREE;
  */
 export const TEMPLATES_TREE: CommandTreeNode[] = TEMPLATE_TREE.children || [];
 
+// N9-CUSTOM START: S7-F1 (2026-07-22) — aiaccess overlay for tree-browse.
+// The tree (COMMAND_TREE) and the flat list (HBCAI_COMMANDS) use DIFFERENT id
+// namespaces (tree 'op-boq-summary' vs flat 'boq-summary'), but BOTH — and the
+// aiaccess_tool row — share the tool-function name (tree/flat `tool` ===
+// DB `tool_function`). So the overlay keys by tool-function, which is the only
+// stable cross-namespace join, and applies to BOTH search and tree paths.
+export interface CatalogOverlayRow {
+  name?: string | null;
+  name_vi?: string | null;
+  description?: string | null;
+  description_vi?: string | null;
+  icon?: string | null;
+  keywords?: string[] | null;
+  status?: string | null;
+}
+export const catalogOverlayByTool = writable<Map<string, CatalogOverlayRow>>(new Map());
+
+/** Filter (drop non-active) + relabel leaf nodes at ONE tree level by the overlay.
+ * Folders pass through untouched; a leaf with no overlay row passes through. */
+function overlayTreeNodes(
+  nodes: CommandTreeNode[],
+  overlay: Map<string, CatalogOverlayRow>
+): CommandTreeNode[] {
+  if (!overlay.size) return nodes;
+  return nodes
+    .filter((n) => {
+      if (!n.tool) return true; // folder
+      const row = overlay.get(n.tool);
+      return !row || row.status === 'active' || row.status == null;
+    })
+    .map((n) => {
+      if (!n.tool) return n;
+      const row = overlay.get(n.tool);
+      if (!row) return n;
+      return {
+        ...n,
+        name: row.name || n.name,
+        nameVi: row.name_vi || n.nameVi,
+        description: row.description || n.description,
+        descriptionVi: row.description_vi || n.descriptionVi,
+        icon: row.icon || n.icon,
+        keywords: row.keywords?.length ? row.keywords : n.keywords
+      };
+    });
+}
+
 /**
- * Get children at current navigation path (uses current tab)
+ * Get children at current navigation path (uses current tab).
+ * Overlaid with the AiCenter-managed aiaccess catalog (tree-browse parity, S7-F1).
  */
-export const currentNodes = derived([navState, currentTab], ([$navState, $currentTab]) => {
-  return getChildrenAtPath($navState.currentPath, $currentTab);
-});
+export const currentNodes = derived(
+  [navState, currentTab, catalogOverlayByTool],
+  ([$navState, $currentTab, $overlay]) => {
+    return overlayTreeNodes(getChildrenAtPath($navState.currentPath, $currentTab), $overlay);
+  }
+);
+// N9-CUSTOM END
 
 /**
  * Get children at given path for specified tab
@@ -2115,29 +2166,32 @@ export const contextMetadata = writable<Record<string, any>>({});
 // Fail-open: endpoint unreachable/empty -> static base unchanged.
 // ============================================================
 
-const CATALOG_CACHE_KEY = 'hbcai-catalog-overlay-v1';
+const CATALOG_CACHE_KEY = 'hbcai-catalog-overlay-v2'; // v2: keyed by tool_function (S7-F1)
 const CATALOG_CACHE_TTL_MS = 10 * 60 * 1000;
 
-interface CatalogToolRow {
+interface CatalogToolRow extends CatalogOverlayRow {
 	id: string;
-	name?: string | null;
-	name_vi?: string | null;
-	description?: string | null;
-	description_vi?: string | null;
-	icon?: string | null;
-	keywords?: string[] | null;
-	status?: string | null;
+	tool_function?: string | null;
 }
 
 function applyCatalogOverlay(rows: CatalogToolRow[]): number {
 	if (!rows?.length) return 0;
-	const byId = new Map(rows.map((r) => [r.id, r]));
+	// Key by tool-function — the stable join across the flat-list id namespace
+	// ('boq-summary'), the tree id namespace ('op-boq-summary'), and the DB row.
+	// Both HBCAI_COMMANDS.tool and CommandTreeNode.tool hold this value.
+	const byTool = new Map<string, CatalogOverlayRow>();
+	for (const r of rows) {
+		if (r.tool_function) byTool.set(r.tool_function, r);
+	}
+	// tree-browse path (S7-F1): currentNodes recomputes from this store
+	catalogOverlayByTool.set(byTool);
+	// flat-search path: filter (drop non-active) + relabel HBCAI_COMMANDS by tool
 	let touched = 0;
 	const merged = HBCAI_COMMANDS.filter((cmd) => {
-		const row = byId.get(cmd.id);
+		const row = byTool.get(cmd.tool);
 		return !row || row.status === 'active' || row.status == null;
 	}).map((cmd) => {
-		const row = byId.get(cmd.id);
+		const row = byTool.get(cmd.tool);
 		if (!row) return cmd;
 		touched += 1;
 		return {
