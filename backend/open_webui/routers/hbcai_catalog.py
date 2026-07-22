@@ -9,8 +9,9 @@ overlays these rows onto its static base (DB wins for visibility/status/
 naming/keywords; the static tree keeps slash/params/queryTemplate which the
 schema does not model yet).
 
-Deliberately NOT part of routers/aiaccess.py — that admin router is scheduled
-for removal in S4; this thin launcher read survives it.
+Deliberately NOT part of routers/aiaccess.py — that admin router was REMOVED in
+S4 (2026-07-22); this thin launcher read survives it and reads the aiaccess_tool
+table directly (the tables persist, owned by platform-api aiaccess_admin).
 """
 
 import logging
