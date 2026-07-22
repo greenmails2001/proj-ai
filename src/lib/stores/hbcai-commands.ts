@@ -1980,12 +1980,13 @@ export const TOOLS_TREE: CommandTreeNode[] = COMMAND_TREE;
  */
 export const TEMPLATES_TREE: CommandTreeNode[] = TEMPLATE_TREE.children || [];
 
-// N9-CUSTOM START: S7-F1 (2026-07-22) — aiaccess overlay for tree-browse.
+// N9-CUSTOM START: S7-F1/F2 (2026-07-22) — aiaccess overlay for tree-browse.
 // The tree (COMMAND_TREE) and the flat list (HBCAI_COMMANDS) use DIFFERENT id
-// namespaces (tree 'op-boq-summary' vs flat 'boq-summary'), but BOTH — and the
-// aiaccess_tool row — share the tool-function name (tree/flat `tool` ===
-// DB `tool_function`). So the overlay keys by tool-function, which is the only
-// stable cross-namespace join, and applies to BOTH search and tree paths.
+// namespaces (tree 'op-boq-summary' vs flat 'boq-summary'). The flat path joins
+// DB by id (1:1). The tree path has no id join, so it joins by tool-function —
+// but ONLY where tool_function is unique in the catalog (see applyCatalogOverlay,
+// S7-F2): a collided tool_function can't pick one DB row, so those leaves stay
+// static. This store therefore holds ONLY unique-tool_function rows.
 export interface CatalogOverlayRow {
   name?: string | null;
   name_vi?: string | null;
@@ -2166,7 +2167,7 @@ export const contextMetadata = writable<Record<string, any>>({});
 // Fail-open: endpoint unreachable/empty -> static base unchanged.
 // ============================================================
 
-const CATALOG_CACHE_KEY = 'hbcai-catalog-overlay-v2'; // v2: keyed by tool_function (S7-F1)
+const CATALOG_CACHE_KEY = 'hbcai-catalog-overlay-v3'; // v3: flat by id, tree by unique tool_function (S7-F2)
 const CATALOG_CACHE_TTL_MS = 10 * 60 * 1000;
 
 interface CatalogToolRow extends CatalogOverlayRow {
@@ -2176,22 +2177,35 @@ interface CatalogToolRow extends CatalogOverlayRow {
 
 function applyCatalogOverlay(rows: CatalogToolRow[]): number {
 	if (!rows?.length) return 0;
-	// Key by tool-function — the stable join across the flat-list id namespace
-	// ('boq-summary'), the tree id namespace ('op-boq-summary'), and the DB row.
-	// Both HBCAI_COMMANDS.tool and CommandTreeNode.tool hold this value.
-	const byTool = new Map<string, CatalogOverlayRow>();
+	// tool_function is NOT 1:1 with commands (knowcheck S7-F2): a few DB rows share
+	// one tool_function (e.g. calculate_statistics has 2), and several distinct
+	// palette commands share one tool_function. So the two paths use different keys:
+	//   - FLAT commands: DB id === HBCAI_COMMANDS id (1:1, exact) → key by id.
+	//   - TREE leaves: ids are a DIFFERENT namespace ('op-boq-summary'), so the only
+	//     join is tool_function — but restricted to UNIQUE tool_functions. A leaf on
+	//     a collided tool_function can't be disambiguated to one DB row, so it stays
+	//     static (never relabel/hide the wrong sibling). ~105/107 tools are unique.
+	const byId = new Map<string, CatalogOverlayRow>();
+	const toolCounts = new Map<string, number>();
 	for (const r of rows) {
-		if (r.tool_function) byTool.set(r.tool_function, r);
+		byId.set(r.id, r);
+		if (r.tool_function) toolCounts.set(r.tool_function, (toolCounts.get(r.tool_function) ?? 0) + 1);
 	}
-	// tree-browse path (S7-F1): currentNodes recomputes from this store
-	catalogOverlayByTool.set(byTool);
-	// flat-search path: filter (drop non-active) + relabel HBCAI_COMMANDS by tool
+	const byToolUnique = new Map<string, CatalogOverlayRow>();
+	for (const r of rows) {
+		if (r.tool_function && toolCounts.get(r.tool_function) === 1) {
+			byToolUnique.set(r.tool_function, r);
+		}
+	}
+	// tree-browse path (S7-F1): currentNodes recomputes from this store (unique-tool only)
+	catalogOverlayByTool.set(byToolUnique);
+	// flat-search path: filter (drop non-active) + relabel HBCAI_COMMANDS by id (1:1)
 	let touched = 0;
 	const merged = HBCAI_COMMANDS.filter((cmd) => {
-		const row = byTool.get(cmd.tool);
+		const row = byId.get(cmd.id);
 		return !row || row.status === 'active' || row.status == null;
 	}).map((cmd) => {
-		const row = byTool.get(cmd.tool);
+		const row = byId.get(cmd.id);
 		if (!row) return cmd;
 		touched += 1;
 		return {
