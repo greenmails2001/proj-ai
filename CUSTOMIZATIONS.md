@@ -68,6 +68,7 @@ These are upstream files we patched. A merge can corrupt them. **Review each aft
 | `src/lib/components/layout/Sidebar/UserMenu.svelte` | Sign Out button → `userSignOut()` → `location.href = redirect_url` | OIDC logout UX | button triggers, redirects to auth.proj.vn/logout |
 | `src/routes/+layout.svelte` | SSO token bootstrap, geo-block handling | shared-cookie session | app loads when logged in |
 | `src/routes/auth/+page.svelte` | "Login with HBC SSO" OIDC button + LDAP form | dual login | both login paths visible |
+| `src/lib/components/chat/MessageInput.svelte` | Terminal button visibility: `n9HasSystemTerminal` derived store (`($terminalServers ?? []).some((t) => t.id)`) added at L507-516; used to (a) stop `selectedTerminalId` auto-clearing at L554-557 and (b) OR into the `<TerminalMenu>` render gate at L1979-1982, so the button shows even when the active model is the N9 custom pipe `hbc_agentic` (not terminal-capable per upstream's `terminalCapableModels` gate) | Upstream gates the terminal button purely on the selected model's `meta.capabilities.terminal`; N9 chat pins `hbc_agentic` which never sets that flag, so an admin-provisioned SYSTEM terminal server (`n9-terminal-sandbox`, `docker-compose.terminal.yml`) never showed a button | grep `n9HasSystemTerminal` — 3 marker blocks present; button visible in chat toolbar with `hbc_agentic` selected + a terminal server configured via `/api/v1/configs/terminal_servers` |
 
 ## Category 3 — Config/env (in docker-compose, not source)
 

@@ -504,6 +504,17 @@
 		(model) => $models.find((m) => m.id === model)?.info?.meta?.capabilities?.terminal ?? true
 	);
 
+	// N9-CUSTOM START: terminal available with the HBC Agentic Pipe (RBAC-v2 follow-up 2026-07-23)
+	// Upstream gates the terminal button on terminalCapableModels (a selected model whose
+	// meta.capabilities.terminal != false). The N9 chat pins a custom pipe ("hbc_agentic")
+	// which is NOT terminal-capable, so the button never showed even with a system terminal
+	// server (n9-terminal-sandbox) configured. Allow the terminal whenever an admin-provisioned
+	// SYSTEM terminal server (one carrying an id, set via /api/v1/configs/terminal_servers) is
+	// available, independent of the pipe's capability flag.
+	let n9HasSystemTerminal = false;
+	$: n9HasSystemTerminal = ($terminalServers ?? []).some((t) => t.id);
+	// N9-CUSTOM END
+
 	let toggleFilters = [];
 	$: toggleFilters = (atSelectedModel?.id ? [atSelectedModel.id] : selectedModels)
 		.map((id) => ($models.find((model) => model.id === id) || {})?.filters ?? [])
@@ -540,7 +551,9 @@
 	}
 
 	// Clear selected terminal when model doesn't support terminal
-	$: if ($selectedTerminalId && terminalCapableModels.length === 0) {
+	// N9-CUSTOM: keep a selected SYSTEM terminal (n9HasSystemTerminal) even when the active
+	// pipe isn't terminal-capable — otherwise the pipe would auto-clear it immediately.
+	$: if ($selectedTerminalId && terminalCapableModels.length === 0 && !n9HasSystemTerminal) {
 		selectedTerminalId.set(null);
 	}
 
@@ -1963,7 +1976,9 @@
 											{@const hasDirectToolServerAccess =
 												$_user?.role === 'admin' ||
 												($_user?.permissions?.features?.direct_tool_servers ?? true)}
-											{#if terminalCapableModels.length > 0 && (($terminalServers ?? []).some((t) => t.id) || (hasDirectToolServerAccess && (($terminalServers ?? []).some((t) => !t.id) || ($settings?.terminalServers ?? []).some((s) => s.url))))}
+											<!-- N9-CUSTOM: `n9HasSystemTerminal ||` lets the terminal button show with the
+											     hbc_agentic pipe (not terminal-capable) when a system terminal server exists -->
+											{#if (terminalCapableModels.length > 0 || n9HasSystemTerminal) && (($terminalServers ?? []).some((t) => t.id) || (hasDirectToolServerAccess && (($terminalServers ?? []).some((t) => !t.id) || ($settings?.terminalServers ?? []).some((s) => s.url))))}
 												<TerminalMenu bind:show={showTerminalMenu} />
 											{/if}
 
