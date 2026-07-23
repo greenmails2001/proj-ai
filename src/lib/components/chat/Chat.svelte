@@ -796,6 +796,17 @@
 		}
 	}
 
+	// N9-CUSTOM START: auto-open Frame B (UnifiedFrameB) when a terminal is selected
+	// from the message-input TerminalMenu. Mirrors the upstream ChatControls
+	// auto-open-Files-tab reactive block, which is dead code because ChatControls
+	// itself is never mounted (see "DISABLED: Default WebUI ChatControls" below).
+	let n9PrevSelectedTerminalIdForPanel: string | null = null;
+	$: if ($selectedTerminalId && $selectedTerminalId !== n9PrevSelectedTerminalIdForPanel) {
+		n9PrevSelectedTerminalIdForPanel = $selectedTerminalId;
+		claudeArtifactsActions.setPanelOpen(true);
+	}
+	// N9-CUSTOM END
+
 	let pageSubscribe = null;
 	let showControlsSubscribe = null;
 	let selectedFolderSubscribe = null;
@@ -3706,7 +3717,8 @@
 								visible={true}
 								embedded={true}
 								showUniver={showExcelAI}
-								activeTab={showExcelAI ? 'univer' : undefined}
+								chatId={chatIdProp}
+								activeTab={showExcelAI ? 'univer' : $selectedTerminalId ? 'terminal' : undefined}
 								on:close={() => {
 									claudeArtifactsActions.setPanelOpen(false);
 									workflowTracker.close();
@@ -3725,7 +3737,8 @@
 					visible={true}
 					embedded={false}
 					showUniver={showExcelAI}
-					activeTab={showExcelAI ? 'univer' : undefined}
+					chatId={chatIdProp}
+					activeTab={showExcelAI ? 'univer' : $selectedTerminalId ? 'terminal' : undefined}
 					on:close={() => {
 						claudeArtifactsActions.setPanelOpen(false);
 						workflowTracker.close();

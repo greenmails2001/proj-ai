@@ -72,7 +72,13 @@ export default defineConfig({
 				target: 'http://localhost:9090',  // Backend runs in same container
 				changeOrigin: true,
 				secure: false,
-				rewrite: (path) => path  // Giữ nguyên path
+				rewrite: (path) => path,  // Giữ nguyên path
+				// N9-CUSTOM: the terminal xterm session (/api/v1/terminals/{id}/api/terminals/{sid})
+				// is a WebSocket upgrade under this same /api prefix. Without ws:true, Vite's dev
+				// proxy never forwards the HTTP `upgrade` event for this route, so the browser's
+				// WebSocket handshake just hangs forever (no onopen/onerror/onclose) — the only
+				// other ws:true rule below is scoped to Socket.IO's dedicated /ws path.
+				ws: true
 			},
 			'/ollama': {
 				target: 'http://localhost:9090',

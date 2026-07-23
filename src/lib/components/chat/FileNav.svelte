@@ -64,6 +64,19 @@
 		terminalExpanded = !terminalExpanded;
 	};
 
+	// N9-CUSTOM START: auto-expand the Terminal panel when the user picks a
+	// terminal from the message-input TerminalMenu (n9-sandbox etc). Upstream
+	// only flips `terminalExpanded` via the manual toggle button, so selecting
+	// a terminal opened the Files tab but left the xterm panel collapsed and
+	// XTerminal never mounted. Only fires on a genuine selection change so a
+	// manual collapse by the user isn't immediately re-opened.
+	let n9PrevExpandTerminalId: string | null = null;
+	$: if ($selectedTerminalId && $selectedTerminalId !== n9PrevExpandTerminalId) {
+		n9PrevExpandTerminalId = $selectedTerminalId;
+		terminalExpanded = true;
+	}
+	// N9-CUSTOM END
+
 	const onHandleMouseDown = (e: MouseEvent) => {
 		e.preventDefault();
 		isDraggingHandle = true;

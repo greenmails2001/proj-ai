@@ -18,7 +18,15 @@
 	import { fly } from 'svelte/transition';
 	import { claudeArtifactsActions, selectedArtifact, artifacts, viewMode as artifactViewMode } from '$lib/stores/claudeArtifacts';
 	import { workflowTracker } from '$lib/stores/workflowTracker';
+	import { selectedTerminalId } from '$lib/stores';
 	import { downloadArtifact, copyArtifactToClipboard } from '$lib/utils/artifacts';
+	// N9-CUSTOM: Terminal tab (RBAC-v2 terminal-integration follow-up 2026-07-23) —
+	// FileNav (file browser + xterm drawer) used to live under the upstream
+	// ChatControls "Files" tab, but that whole component is disabled in favor of
+	// this UnifiedFrameB panel (see Chat.svelte "DISABLED: Default WebUI
+	// ChatControls" comment). Reuse FileNav here so selecting a terminal has a
+	// UI surface again.
+	import FileNav from './FileNav.svelte';
 	import ClaudeSandbox from '$lib/components/artifacts/ClaudeSandbox.svelte';
 	import MermaidDiagram from '$lib/components/artifacts/MermaidDiagram.svelte';
 	import CodeRenderer from '$lib/components/artifacts/CodeRenderer.svelte';
@@ -34,9 +42,11 @@
 
 	// Props
 	export let visible = false;
-	export let activeTab: 'artifact' | 'workflow' | 'code' | 'univer' = 'artifact';
+	export let activeTab: 'artifact' | 'workflow' | 'code' | 'univer' | 'terminal' = 'artifact';
 	export let embedded = false; // true = render inside Pane (no fixed), false = fixed overlay
 	export let showUniver = false; // Show Univer spreadsheet tab
+	// N9-CUSTOM: chat id passed through to FileNav's terminal cwd persistence
+	export let chatId: string | null = null;
 
 	// Artifact props
 	export let artifact: {
@@ -77,16 +87,23 @@
 	$: hasClaudeArtifact = claudeArtifact !== null;
 	$: hasCodeArtifact = artifact !== null;
 	$: hasWorkflow = $workflowTracker.visible && !!$workflowTracker.threadId;
+	// N9-CUSTOM: terminal tab availability
+	$: hasTerminal = !!$selectedTerminalId;
 
 	// Track previous state for auto-switching
 	let prevHasWorkflow: boolean = false;
 	let prevHasClaudeArtifact: boolean = false;
 	let prevHasCodeArtifact: boolean = false;
+	let prevHasTerminal: boolean = false;
 
 	// Auto-select tab based on what's available (smart switching)
 	$: {
+		// N9-CUSTOM: an explicit terminal pick is a direct user action — surface it immediately
+		if (hasTerminal && !prevHasTerminal) {
+			activeTab = 'terminal';
+		}
 		// When workflow becomes visible, switch to workflow tab
-		if (hasWorkflow && !prevHasWorkflow) {
+		else if (hasWorkflow && !prevHasWorkflow) {
 			activeTab = 'workflow';
 		}
 		// When claude artifact appears (and no workflow), switch to artifact
@@ -98,7 +115,9 @@
 			activeTab = 'code';
 		}
 		// Fallback: ensure active tab is valid
-		else if (activeTab === 'workflow' && !hasWorkflow) {
+		else if (activeTab === 'terminal' && !hasTerminal) {
+			activeTab = hasWorkflow ? 'workflow' : hasClaudeArtifact ? 'artifact' : hasCodeArtifact ? 'code' : 'artifact';
+		} else if (activeTab === 'workflow' && !hasWorkflow) {
 			activeTab = hasClaudeArtifact ? 'artifact' : hasCodeArtifact ? 'code' : 'artifact';
 		} else if (activeTab === 'artifact' && !hasClaudeArtifact) {
 			activeTab = hasCodeArtifact ? 'code' : hasWorkflow ? 'workflow' : 'artifact';
@@ -110,6 +129,7 @@
 		prevHasWorkflow = hasWorkflow;
 		prevHasClaudeArtifact = hasClaudeArtifact;
 		prevHasCodeArtifact = hasCodeArtifact;
+		prevHasTerminal = hasTerminal;
 	}
 
 	// Watch for workflow threadId changes
@@ -123,6 +143,7 @@
 	// Available tabs
 	$: tabs = [
 		...(showUniver ? [{ id: 'univer' as const, label: 'Spreadsheet', icon: '📊' }] : []),
+		...(hasTerminal ? [{ id: 'terminal' as const, label: 'Terminal', icon: '🖥️' }] : []),
 		...(hasClaudeArtifact ? [{ id: 'artifact' as const, label: 'Artifact', icon: '📄' }] : []),
 		...(hasCodeArtifact ? [{ id: 'code' as const, label: 'Code', icon: '💻' }] : []),
 		...(hasWorkflow ? [{ id: 'workflow' as const, label: 'Workflow', icon: '⚙️' }] : [])
@@ -167,7 +188,7 @@
 	}
 
 	// Show panel if any content is available
-	$: shouldShow = visible || showUniver || hasClaudeArtifact || hasCodeArtifact || hasWorkflow;
+	$: shouldShow = visible || showUniver || hasClaudeArtifact || hasCodeArtifact || hasWorkflow || hasTerminal;
 
 	const MIN_WIDTH = 400;
 	const MAX_WIDTH = typeof window !== 'undefined' ? Math.min(1000, window.innerWidth * 0.6) : 800;
@@ -534,6 +555,10 @@
 						{/if}
 					</div>
 				</div>
+			{:else if activeTab === 'terminal' && hasTerminal}
+				<div class="px-4 pb-2">
+					<div class="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">Terminal</div>
+				</div>
 			{:else if activeTab === 'artifact' && claudeArtifact}
 				<div class="px-4 pb-2">
 					<div class="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
@@ -595,6 +620,12 @@
 							on:error={handleUniverError}
 						></iframe>
 					{/if}
+				</div>
+
+			{:else if activeTab === 'terminal' && hasTerminal}
+				<!-- N9-CUSTOM: file browser + xterm drawer (see import comment above) -->
+				<div class="h-full">
+					<FileNav {chatId} />
 				</div>
 
 			{:else if activeTab === 'artifact' && claudeArtifact}
