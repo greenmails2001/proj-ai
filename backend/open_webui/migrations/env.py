@@ -2,8 +2,8 @@ import logging
 from logging.config import fileConfig
 
 from alembic import context
-from open_webui.internal.db import Base
-from open_webui.env import DATABASE_URL, DATABASE_PASSWORD
+from open_webui.internal.db import Base, extract_ssl_params_from_url, reattach_ssl_params_to_url
+from open_webui.env import DATABASE_URL, DATABASE_PASSWORD, LOG_FORMAT
 from sqlalchemy import engine_from_config, pool, create_engine
 
 # this is the Alembic Config object, which provides

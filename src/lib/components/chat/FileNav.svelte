@@ -1433,7 +1433,7 @@
 						<div
 							class="h-px bg-transparent group-hover:bg-black/10 dark:group-hover:bg-white/10 transition"
 						/>
-						<div class="absolute inset-x-0 -top-1.5 -bottom-1.5" />
+						<div class="absolute inset-x-0 -top-1.5 -bottom-1.5"></div>
 					</div>
 				{/if}
 

@@ -89,6 +89,7 @@
 		generateTitle
 	} from '$lib/apis';
 	import { getTools } from '$lib/apis/tools';
+	import { getFunctions } from '$lib/apis/functions';
 	import { uploadFile } from '$lib/apis/files';
 	import { createOpenAITextStream } from '$lib/apis/streaming';
 	import {
@@ -783,16 +784,20 @@
 	// Frame A:B ratio = 2:8 (Frame A min 20%, Frame B max 80%)
 	// Auto-open: ExcelAI 60%, Artifacts 40% - user can drag to resize (up to 80%)
 	$: if (frameBPane && !$mobile) {
-		if ($panelOpen || $workflowTracker.visible || showExcelAI) {
-			// Expand Frame B pane - reasonable default, user can drag to max 80%
-			if (!frameBPane.isExpanded || !frameBPane.isExpanded()) {
-				frameBPane.resize?.(showExcelAI ? 60 : 40);
+		try {
+			if ($panelOpen || $workflowTracker.visible || showExcelAI) {
+				// Expand Frame B pane - reasonable default, user can drag to max 80%
+				if (!frameBPane.isExpanded || !frameBPane.isExpanded()) {
+					frameBPane.resize?.(showExcelAI ? 60 : 40);
+				}
+			} else {
+				// Collapse Frame B pane (guarded — paneforge throws assertion on stale refs)
+				if (frameBPane.isExpanded?.()) {
+					frameBPane.collapse?.();
+				}
 			}
-		} else {
-			// Collapse Frame B pane
-			if (frameBPane.isExpanded?.()) {
-				frameBPane.collapse?.();
-			}
+		} catch (e) {
+			// paneforge may throw if pane is destroyed mid-effect; safe to ignore
 		}
 	}
 
@@ -851,38 +856,12 @@
 				}
 			}
 
-			stopAudio();
+			// stopAudio() was undefined here — audioQueueInstance handles cleanup elsewhere.
+			audioQueueInstance?.pause?.();
 		});
 
-		showControlsSubscribe = showControls.subscribe(async (value) => {
-			await tick();
-		});
-
-		if (storageChatInput) {
-			prompt = '';
-			messageInput?.setText('');
-
-			files = [];
-			selectedToolIds = [];
-			selectedFilterIds = [];
-			webSearchEnabled = false;
-			imageGenerationEnabled = false;
-			codeInterpreterEnabled = false;
-
-			try {
-				const input = JSON.parse(storageChatInput);
-
-				if (!$temporaryChatEnabled) {
-					messageInput?.setText(input.prompt);
-					files = input.files;
-					selectedToolIds = input.selectedToolIds;
-					selectedFilterIds = input.selectedFilterIds;
-					webSearchEnabled = input.webSearchEnabled;
-					imageGenerationEnabled = input.imageGenerationEnabled;
-					codeInterpreterEnabled = input.codeInterpreterEnabled;
-				}
-			} catch (e) {}
-		}
+		// Orphan `if (storageChatInput)` block removed —
+		// the same logic runs correctly below after `storageChatInput` is declared (line ~903).
 
 		// DISABLED: Default WebUI ChatControls - now using UnifiedFrameB only
 		// Redirect showControls to UnifiedFrameB via claudeArtifactsActions
@@ -2099,10 +2078,12 @@
 				}
 			} else {
 				toast.info('ExcelAI mode disabled');
-				// Collapse Frame B
-				if (frameBPane) {
-					frameBPane.collapse?.();
-				}
+				// Collapse Frame B (guarded — paneforge may throw)
+				try {
+					if (frameBPane?.isExpanded?.()) {
+						frameBPane.collapse?.();
+					}
+				} catch {}
 			}
 			return; // Don't submit as regular prompt
 		}

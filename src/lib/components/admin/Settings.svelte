@@ -320,7 +320,7 @@
 				on:input={searchDebounceHandler}
 				placeholder={$i18n.t('Search')}
 			/>
-		</div>
+		</button>
 
 		<button
 			id="connections"

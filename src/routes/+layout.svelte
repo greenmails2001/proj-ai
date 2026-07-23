@@ -46,7 +46,7 @@
 	import { updated } from '$app/state';
 
 	import { contentComponents } from '$lib/stores/contentComponents';
-	import i18n from '$lib/i18n';
+	import i18n, { initI18n, getLanguages, changeLanguage } from '$lib/i18n';
 	import '../tailwind.css';
 	import '../app.css';
 	import 'tippy.js/dist/tippy.css';

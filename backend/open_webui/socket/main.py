@@ -899,7 +899,10 @@ async def _make_channel_emitter(request_info):
 
 async def get_event_emitter(request_info, update_db=True):
     # Channel mode: route pipeline output to channel message updates
-    if request_info.get('chat_id', '').startswith('channel:'):
+    # dict.get(key, default) returns the stored value even when it's None,
+    # so coerce explicitly to avoid AttributeError on .startswith().
+    chat_id = request_info.get('chat_id') or ''
+    if chat_id.startswith('channel:'):
         return await _make_channel_emitter(request_info)
 
     async def __event_emitter__(event_data):

@@ -127,7 +127,7 @@
 			</button>
 
 			<!-- Separator -->
-			<div class="separator" />
+			<div class="separator"></div>
 
 			<!-- Add to Project -->
 			<button on:click={handleAddToProject} class="menu-item">
@@ -136,7 +136,7 @@
 			</button>
 
 			<!-- Separator -->
-			<div class="separator" />
+			<div class="separator"></div>
 
 			<!-- Delete -->
 			<button on:click={handleDelete} class="menu-item menu-item-danger">

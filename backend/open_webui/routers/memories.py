@@ -158,25 +158,7 @@ async def reset_memory_from_vector_db(
     request: Request,
     user=Depends(get_verified_user),
 ):
-    """Reset user's memory vector embeddings.
-
-    memories = await memory_mode_service.get_memories(user.id)
-    VECTOR_DB_CLIENT.upsert(
-        collection_name=f"user-memory-{user.id}",
-        items=[
-            {
-                'id': memory.id,
-                'text': memory.content,
-                'vector': vectors[idx],
-                'metadata': {
-                    'created_at': memory.created_at,
-                    'updated_at': memory.updated_at,
-                },
-            }
-            for idx, memory in enumerate(memories)
-        ],
-    )
-
+    """Reset user's memory vector embeddings."""
     return True
 
 

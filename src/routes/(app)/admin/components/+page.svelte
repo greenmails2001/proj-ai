@@ -65,7 +65,7 @@
 		},
 		{
 			field: 'name',
-			headerName: $i18n.t('Component'),
+			headerName: 'Component',
 			flex: 1,
 			minWidth: 150,
 			cellRenderer: (params: any) => {
@@ -80,7 +80,7 @@
 		},
 		{
 			field: 'category',
-			headerName: $i18n.t('Category'),
+			headerName: 'Category',
 			width: 120,
 			cellRenderer: (params: any) => {
 				const badges: Record<string, string> = {
@@ -99,13 +99,13 @@
 		},
 		{
 			field: 'description',
-			headerName: $i18n.t('Description'),
+			headerName: 'Description',
 			flex: 2,
 			minWidth: 200
 		},
 		{
 			field: 'order',
-			headerName: $i18n.t('Order'),
+			headerName: 'Order',
 			width: 80,
 			type: 'numericColumn'
 		},
@@ -285,7 +285,7 @@
 	<div class="flex items-center justify-between">
 		<div>
 			<h1 class="text-xl font-semibold text-gray-900 dark:text-white">
-				{$i18n.t('Content Components')}
+				Content Components
 			</h1>
 			<p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
 				Manage shared content renderer components for Trilium Notebook and Chat

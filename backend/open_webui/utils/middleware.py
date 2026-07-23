@@ -2933,25 +2933,36 @@ async def process_chat_payload(request, form_data, user, metadata, model):
     return form_data, metadata, events
 
 
-async def process_chat_response(
-    request, response, form_data, user, metadata, model, events, tasks
-):
-    log.info(f"[PROGRESS] process_chat_response: model={form_data.get('model','?')}, streaming={isinstance(response, StreamingResponse)}, session={metadata.get('session_id') is not None}, chat_id={metadata.get('chat_id') is not None}")
+async def get_event_emitter_and_caller(metadata: dict):
+    """Resolve socket event emitter + caller from chat metadata.
 
-    async def background_tasks_handler():
-        message = None
-        messages = []
-
+    Returns (event_emitter, event_caller) — either may be None depending on
+    available metadata (chat_id+message_id for emitter, +session_id for caller).
+    """
+    event_emitter = None
+    event_caller = None
     # event_emitter only needs user_id + chat_id + message_id.
     # It broadcasts to user:{user_id} room AND persists to DB,
     # so it works for backend-initiated calls (automations, API).
     if metadata.get('chat_id') and metadata.get('message_id'):
         event_emitter = await get_event_emitter(metadata)
-
     # event_caller needs session_id — it calls back to a specific
     # websocket session (used by direct tools, pyodide code interpreter).
     if metadata.get('session_id') and metadata.get('chat_id') and metadata.get('message_id'):
         event_caller = await get_event_call(metadata)
+    return event_emitter, event_caller
+
+
+async def process_chat_response(
+    request, response, form_data, user, metadata, model, events, tasks
+):
+    log.info(f"[PROGRESS] process_chat_response: model={form_data.get('model','?')}, streaming={isinstance(response, StreamingResponse)}, session={metadata.get('session_id') is not None}, chat_id={metadata.get('chat_id') is not None}")
+
+    event_emitter, event_caller = await get_event_emitter_and_caller(metadata)
+
+    async def background_tasks_handler():
+        message = None
+        messages = []
 
     return event_emitter, event_caller
 

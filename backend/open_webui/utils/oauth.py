@@ -1476,9 +1476,16 @@ class OAuthManager:
         client = self.get_client(provider)
         if client is None:
             raise HTTPException(404)
-        redirect_uri = (client.server_metadata or {}).get('redirect_uri') or request.url_for(
-            'oauth_login_callback', provider=provider
-        )
+        # Use configured WEBUI_URL to build the public callback URL.
+        # Falls back to request.url_for when WEBUI_URL is not set (dev mode).
+        webui_url = (request.app.state.config.WEBUI_URL or '').rstrip('/')
+        if webui_url:
+            redirect_uri = (client.server_metadata or {}).get('redirect_uri') or \
+                f'{webui_url}/oauth/{provider}/login/callback'
+        else:
+            redirect_uri = (client.server_metadata or {}).get('redirect_uri') or request.url_for(
+                'oauth_login_callback', provider=provider
+            )
 
         kwargs = {}
         if auth_manager_config.OAUTH_AUDIENCE:

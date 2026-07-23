@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-  import { BilingualText } from '$lib/i18n/vi-settings';
+  import type { BilingualText } from '$lib/i18n/vi-settings';
 	import { toast } from 'svelte-sonner';
 	import MCPToolCard from './MCPToolCard.svelte';
 	import MCPToolForm from './MCPToolForm.svelte';

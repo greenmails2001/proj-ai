@@ -195,7 +195,32 @@ async function downloadPyPIWheels() {
 	console.log('Updated pyodide-lock.json with PyPI packages');
 }
 
+// Skip entire setup if pyodide-lock.json and sentinel file both exist
+// (means a previous run already completed successfully)
+async function isAlreadySetup() {
+	try {
+		await access('static/pyodide/pyodide-lock.json');
+		await access('static/pyodide/.setup-complete');
+		// Also verify pyodide version matches package.json
+		const packageJson = JSON.parse(await readFile('package.json'));
+		const expectedVersion = packageJson.dependencies.pyodide.replace('^', '');
+		const pyodidePackageJson = JSON.parse(await readFile('static/pyodide/package.json'));
+		const actualVersion = pyodidePackageJson.version.replace('^', '');
+		return expectedVersion === actualVersion;
+	} catch {
+		return false;
+	}
+}
+
 initNetworkProxyFromEnv();
-await downloadPackages();
-await copyPyodide();
-await downloadPyPIWheels();
+
+if (await isAlreadySetup()) {
+	console.log('Pyodide already set up, skipping download (delete static/pyodide/.setup-complete to force re-run)');
+} else {
+	await downloadPackages();
+	await copyPyodide();
+	await downloadPyPIWheels();
+	// Mark setup as complete
+	await writeFile('static/pyodide/.setup-complete', new Date().toISOString());
+	console.log('Pyodide setup complete');
+}

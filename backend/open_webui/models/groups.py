@@ -4,7 +4,7 @@ import time
 from typing import Optional
 import uuid
 
-from open_webui.internal.db import Base, get_db
+from open_webui.internal.db import Base, get_db, get_async_db_context
 from open_webui.env import SRC_LOG_LEVELS
 from open_webui.config import DATABASE_URL
 
@@ -12,8 +12,9 @@ from open_webui.models.files import FileMetadataResponse
 
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import BigInteger, Column, String, Text, JSON, func
+from sqlalchemy import BigInteger, Column, ForeignKey, String, Text, JSON, func, select
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 log = logging.getLogger(__name__)
@@ -247,28 +248,14 @@ class GroupTable:
                 for group in db.query(Group)
                 .filter(
                     array_length_func(Group.user_ids) > 0
-                )  # Ensure array exists
+                )
                 .filter(
                     Group.user_ids.cast(String).like(f'%"{user_id}"%')
-                )  # String-based check
+                )
                 .order_by(Group.updated_at.desc())
                 .offset(skip)
                 .limit(limit)
-            )
-            rows = result.all()
-
-            return {
-                'items': [
-                    GroupResponse.model_validate(
-                        {
-                            **GroupModel.model_validate(group).model_dump(),
-                            'member_count': count or 0,
-                        }
-                    )
-                    for group, count in rows
-                ],
-                'total': total,
-            }
+            ]
 
     async def get_groups_by_member_id(self, user_id: str, db: Optional[AsyncSession] = None) -> list[GroupModel]:
         async with get_async_db_context(db) as db:

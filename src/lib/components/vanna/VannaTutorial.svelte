@@ -209,7 +209,7 @@ Test it by asking questions like:
 {#if tutorialVisible}
 	<div class="tutorial-overlay">
 		<!-- Backdrop -->
-		<div class="tutorial-backdrop" on:click={skipTutorial} />
+		<div class="tutorial-backdrop" on:click={skipTutorial}></div>
 
 		<!-- Tooltip -->
 		<div class="tutorial-tooltip" style={getTooltipStyle(currentStepData.position)}>

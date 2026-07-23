@@ -42,7 +42,8 @@ export PYTHONPATH=/app/backend
 
 #BACKEND_PORT=8080(insternal), WEBUI_PORT=7000(external)
 uvicorn --app-dir /app/backend open_webui.main:app \
-  --host 0.0.0.0 --port ${BACKEND_PORT:-9090} --reload --log-level info &
+  --host 0.0.0.0 --port ${BACKEND_PORT:-9090} --reload --log-level info \
+  --proxy-headers --forwarded-allow-ips='*' &
 BE_PID=$!
 
 # Chạy Frontend dev server (Vite)

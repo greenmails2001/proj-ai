@@ -501,13 +501,19 @@
 	// Load saved prompts from API
 	const loadSavedPrompts = async () => {
 		try {
-			const response = await fetch('/api/v1/prompts', {
+			const response = await fetch('/api/v1/prompts/', {
 				headers: {
 					Authorization: `Bearer ${localStorage.token}`
 				}
 			});
 			if (response.ok) {
-				savedPrompts = await response.json();
+				const ct = response.headers.get('content-type') || '';
+				if (ct.includes('application/json')) {
+					savedPrompts = await response.json();
+				} else {
+					// Backend returned HTML (SPA fallback) — endpoint unavailable
+					savedPrompts = [];
+				}
 			}
 		} catch (error) {
 			console.error('Failed to load prompts:', error);
@@ -534,8 +540,49 @@
 		);
 	};
 
+	// --- Resizable sidebar state + handlers (restored after merge drop) ---
+	const MIN_WIDTH = 220;
+	const MAX_WIDTH = 480;
+	let isResizing = false;
+	let startWidth = 0;
+	let startX = 0;
+
+	const resizeStartHandler = (e) => {
+		if ($mobile) return;
+		isResizing = true;
+		startX = e.clientX;
+		startWidth = $sidebarWidth ?? 260;
+		document.body.style.userSelect = 'none';
+	};
+
+	const resizeSidebarHandler = (clientX) => {
+		const dx = clientX - startX;
+		const newWidth = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, startWidth + dx));
+		sidebarWidth.set(newWidth);
+		document.documentElement.style.setProperty('--sidebar-width', `${newWidth}px`);
+	};
+
+	const resizeEndHandler = () => {
+		if (!isResizing) return;
+		isResizing = false;
+		document.body.style.userSelect = '';
+		try {
+			localStorage.setItem('sidebarWidth', String($sidebarWidth));
+		} catch {}
+	};
+	// --- end resize ---
+
 	let unsubscribers = [];
 	onMount(async () => {
+		// Restore saved sidebar width
+		try {
+			const w = Number(localStorage.getItem('sidebarWidth'));
+			if (!Number.isNaN(w) && w >= MIN_WIDTH && w <= MAX_WIDTH) {
+				sidebarWidth.set(w);
+			}
+		} catch {}
+		document.documentElement.style.setProperty('--sidebar-width', `${$sidebarWidth ?? 260}px`);
+
 		showPinnedChat = localStorage?.showPinnedChat ? localStorage.showPinnedChat === 'true' : true;
 		showStarredArtifacts = localStorage?.showStarredArtifacts
 			? localStorage.showStarredArtifacts === 'true'
@@ -919,31 +966,6 @@
 					</div>
 				{/if}
 
-				<!-- TriliumNext Notebooks (hierarchical notes) -->
-				{#if $user?.role === 'admin' || ($user?.permissions?.features?.notes ?? true)}
-					<div class="">
-						<Tooltip content={$i18n.t('Notebooks')} placement="right">
-							<a
-								class=" cursor-pointer flex rounded-xl hover:bg-gray-100 dark:hover:bg-gray-850 transition group"
-								href="/trilium"
-								on:click={async (e) => {
-									e.stopImmediatePropagation();
-									e.preventDefault();
-
-									goto('/trilium');
-									itemClickHandler();
-								}}
-								draggable="false"
-								aria-label={$i18n.t('Notebooks')}
-							>
-								<div class=" self-center flex items-center justify-center size-9">
-									<Notebook className="size-4.5" />
-								</div>
-							</a>
-						</Tooltip>
-					</div>
-				{/if}
-
 				<!-- AI-Docs Documents -->
 				{#if $user?.role === 'admin' || ($user?.permissions?.features?.notes ?? true)}
 					<div class="">
@@ -1197,28 +1219,6 @@
 
 								<div class="flex self-center translate-y-[0.5px]">
 									<div class=" self-center text-sm font-primary">{$i18n.t('Notes')}</div>
-								</div>
-							</a>
-						</div>
-					{/if}
-
-					<!-- TriliumNext Notebooks (hierarchical notes) -->
-					{#if $user?.role === 'admin' || ($user?.permissions?.features?.notes ?? true)}
-						<div class="px-[7px] flex justify-center text-gray-800 dark:text-gray-200">
-							<a
-								id="sidebar-notebooks-button"
-								class="grow flex items-center space-x-3 rounded-2xl px-2.5 py-2 hover:bg-gray-100 dark:hover:bg-gray-900 transition"
-								href="/trilium"
-								on:click={itemClickHandler}
-								draggable="false"
-								aria-label={$i18n.t('Notebooks')}
-							>
-								<div class="self-center">
-									<Notebook className="size-4.5" strokeWidth="2" />
-								</div>
-
-								<div class="flex self-center translate-y-[0.5px]">
-									<div class=" self-center text-sm font-primary">{$i18n.t('Notebooks')}</div>
 								</div>
 							</a>
 						</div>

@@ -78,7 +78,10 @@ from open_webui.socket.main import (
 )
 from open_webui.routers import (
     admin,
+    analytics,
     artifacts,
+    automations,
+    calendar,
     audio,
     images,
     ollama,
@@ -114,6 +117,7 @@ from open_webui.routers import (
     aidocs,
     ui_components,
     embed,
+    terminals,
     univer,
 )
 
@@ -1416,11 +1420,32 @@ if ENABLE_GEO_BLOCK:
     log.info("GeoBlockMiddleware enabled - Vietnam IPs only")
 
 
+# D12.3: Disable OpenWebUI Knowledge Base if env DISABLE_OWI_KB=true.
+# When set, all requests to /api/v1/knowledge/* return 403 — RAGFlow becomes the
+# single source of truth for KB ingestion (managed via AiCenter /kb).
+_DISABLE_OWI_KB = os.environ.get("DISABLE_OWI_KB", "false").lower() == "true"
+if _DISABLE_OWI_KB:
+    from fastapi.responses import JSONResponse as _JSONResponse
+
+    @app.middleware("http")
+    async def _disable_owi_kb(request: Request, call_next):
+        if request.url.path.startswith("/api/v1/knowledge"):
+            return _JSONResponse(
+                status_code=403,
+                content={
+                    "detail": "OpenWebUI Knowledge Base disabled. Use AiCenter /kb → RAGFlow.",
+                    "redirect": os.getenv("PUBLIC_AICENTER_URL", "https://aicenter.proj.vn") + "/kb",
+                },
+            )
+        return await call_next(request)
+    log.info("DISABLE_OWI_KB enabled — /api/v1/knowledge/* returns 403")
+
+
 @app.middleware("http")
 async def commit_session_after_request(request: Request, call_next):
     response = await call_next(request)
     # log.debug("Commit session after request")
-    Session.commit()
+    ScopedSession.commit()
     return response
 
 
@@ -1431,7 +1456,7 @@ async def check_url(request: Request, call_next):
         request.headers.get("Authorization")
     )
 
-    request.state.enable_api_key = app.state.config.ENABLE_API_KEY
+    request.state.enable_api_key = app.state.config.ENABLE_API_KEYS
     response = await call_next(request)
     process_time = int(time.time()) - start_time
     response.headers["X-Process-Time"] = str(process_time)
@@ -2074,7 +2099,7 @@ async def chat_completion(
             raise  # re-raise to ensure proper task cancellation handling
         except Exception as e:
             error_detail = e.detail if isinstance(e, HTTPException) else str(e)
-            log.error('Error processing chat payload: %s', error_detail)
+            log.exception('Error processing chat payload: %s', error_detail)
             if metadata.get('chat_id') and metadata.get('message_id'):
                 # Update the chat message with the error
                 try:
@@ -2963,6 +2988,26 @@ async def readiness_check():
 async def healthcheck_with_db():
     await async_db_ping()
     return {'status': True}
+
+
+# D10.3 + D5.7: Cross-app URL config served as JS (read by N9FrameC / N9ContextMenu).
+# Env: PUBLIC_NOTE_URL, PUBLIC_BPMN_URL, PUBLIC_DIAGRAM_URL, PUBLIC_AICENTER_URL, PUBLIC_PM_URL.
+@app.get('/n9-config.js')
+def n9_runtime_config():
+    import json as _json
+    from fastapi.responses import Response as _Response
+    cfg = {
+        'NOTE_URL':     os.getenv('PUBLIC_NOTE_URL',     'https://note.proj.vn'),
+        'BPMN_URL':     os.getenv('PUBLIC_BPMN_URL',     'https://bpmn.proj.vn'),
+        'DIAGRAM_URL':  os.getenv('PUBLIC_DIAGRAM_URL',  'https://diagram.proj.vn'),
+        'AICENTER_URL': os.getenv('PUBLIC_AICENTER_URL', 'https://aicenter.proj.vn'),
+        'PM_URL':       os.getenv('PUBLIC_PM_URL',       'https://pm.proj.vn'),
+        'FLOW_URL':     os.getenv('PUBLIC_FLOW_URL',     'https://flow.proj.vn'),
+        'INT_URL':      os.getenv('PUBLIC_INT_URL',      'https://int.proj.vn'),
+    }
+    body = f"window.N9_CONFIG = {_json.dumps(cfg)};\n"
+    return _Response(content=body, media_type='application/javascript; charset=utf-8',
+                     headers={'Cache-Control': 'no-cache'})
 
 
 app.mount('/static', StaticFiles(directory=STATIC_DIR), name='static')

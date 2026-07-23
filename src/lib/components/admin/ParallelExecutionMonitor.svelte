@@ -238,7 +238,7 @@
 
 						<div class="execution-progress">
 							<div class="progress-bar">
-								<div class="progress-fill" style="width: {getProgressPercentage(execution)}%" />
+								<div class="progress-fill" style="width: {getProgressPercentage(execution)}%"></div>
 							</div>
 							<span class="progress-text">{getProgressPercentage(execution).toFixed(0)}%</span>
 						</div>

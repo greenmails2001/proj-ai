@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { createEventDispatcher } from 'svelte';
-  import { BilingualText } from '$lib/i18n/vi-settings';
+  import type { BilingualText } from '$lib/i18n/vi-settings';
 	import { toast } from 'svelte-sonner';
 
 	export let tool: MCPToolConfig | null = null;

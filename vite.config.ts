@@ -49,6 +49,9 @@ export default defineConfig({
 	server: {
 		host: '0.0.0.0',
 		port: 5173,
+		// N9-CUSTOM: bind-mounted source on this host doesn't deliver inotify events to
+		// Vite's watcher (inode drift) → edits weren't hot-reloaded. Poll instead.
+		watch: { usePolling: true, interval: 400 },
 		// ✅ 20251020: Thêm dòng này
 		allowedHosts: true,
 		// ✅ Allow serving files from custom directory
@@ -56,13 +59,13 @@ export default defineConfig({
 			allow: ['.', '../custom', 'custom', '/app/custom'],
 			strict: false
 		},
-		// ✅ Khi truy cập qua domain/proxy, set origin khớp URL public
-		origin: 'http://webai.hbcg.vn:7900',
-		// ✅ Đảm bảo HMR websocket trỏ đúng về domain ngoài
+		// ✅ Origin matches the public URL (HTTPS tunnel via Cloudflare)
+		origin: 'https://webai.proj.vn',
+		// ✅ HMR WebSocket must use wss:// when page is loaded over HTTPS
 		hmr: {
-			host: 'webai.hbcg.vn',
-			clientPort: 7900,
-			protocol: 'ws'
+			host: 'webai.proj.vn',
+			clientPort: 443,
+			protocol: 'wss'
 		},
 		// hoặc nếu Vite không nhận allowedHosts, thêm dòng này:
 		strictPort: false,
@@ -72,6 +75,7 @@ export default defineConfig({
 				target: 'http://localhost:9090',  // Backend runs in same container
 				changeOrigin: true,
 				secure: false,
+				xfwd: true,  // Forward X-Forwarded-* headers so backend sees real Host
 				rewrite: (path) => path,  // Giữ nguyên path
 				// N9-CUSTOM: the terminal xterm session (/api/v1/terminals/{id}/api/terminals/{sid})
 				// is a WebSocket upgrade under this same /api prefix. Without ws:true, Vite's dev
@@ -83,17 +87,43 @@ export default defineConfig({
 			'/ollama': {
 				target: 'http://localhost:9090',
 				changeOrigin: true,
-				secure: false
+				secure: false,
+				xfwd: true
 			},
 			'/openai': {
 				target: 'http://localhost:9090',
 				changeOrigin: true,
-				secure: false
+				secure: false,
+				xfwd: true
 			},
 			'/static': {
 				target: 'http://localhost:9090',
 				changeOrigin: true,
-				secure: false
+				secure: false,
+				xfwd: true
+			},
+			// OAuth/OIDC routes (login + callback handled by backend)
+			// changeOrigin:false → backend sees real Host (e.g. webai.proj.vn)
+			// so redirect_uri uses public URL, not localhost:9090
+			'/oauth': {
+				target: 'http://localhost:9090',
+				changeOrigin: false,
+				secure: false,
+				xfwd: true
+			},
+			// Health + auth callbacks
+			'/health': {
+				target: 'http://localhost:9090',
+				changeOrigin: true,
+				secure: false,
+				xfwd: true
+			},
+			// N9 platform cross-app URL config (D5.7 + D10.3)
+			'/n9-config.js': {
+				target: 'http://localhost:9090',
+				changeOrigin: true,
+				secure: false,
+				xfwd: true
 			},
 			'/ws': {
 				target: 'ws://localhost:9090',

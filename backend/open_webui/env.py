@@ -125,7 +125,22 @@ if 'cuda_error' in locals():
     log.exception(cuda_error)
     del cuda_error
 
-SRC_LOG_LEVELS = {}  # Legacy variable, do not remove
+SRC_LOG_LEVELS = {
+    "MODELS": logging.INFO,
+    "APPS": logging.INFO,
+    "MAIN": logging.INFO,
+    "CONFIG": logging.INFO,
+    "DB": logging.INFO,
+    "OAUTH": logging.INFO,
+    "AUTH": logging.INFO,
+    "COMFYUI": logging.INFO,
+    "OLLAMA": logging.INFO,
+    "OPENAI": logging.INFO,
+    "RAG": logging.INFO,
+    "AUDIO": logging.INFO,
+    "IMAGES": logging.INFO,
+    "LANGCHAIN": logging.INFO,
+}  # Legacy variable, populated for custom model compatibility
 
 WEBUI_NAME = os.environ.get('WEBUI_NAME', 'Open WebUI')
 if WEBUI_NAME != 'Open WebUI':

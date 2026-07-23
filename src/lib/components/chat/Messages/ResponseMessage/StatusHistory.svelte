@@ -11,6 +11,7 @@
 	 */
 	import { getContext } from 'svelte';
 	import { slide } from 'svelte/transition';
+	import equal from 'fast-deep-equal';
 	const i18n = getContext('i18n');
 
 	import StatusItem from './StatusHistory/StatusItem.svelte';
